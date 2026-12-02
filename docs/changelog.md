@@ -3,6 +3,16 @@
 > **读者**：终端用户 · 维护者  
 > 产品名：**XRK Harness 手机版**。版本号与主仓 `@xrkseek/harness-cli` 同号。
 
+## 0.8.21 · 2026-12-02
+
+### 中文
+
+- 壳与 guest 对齐主仓 `0.8.21`：短回复 / 子代理一行后 Chat 卡死（incomplete `message.source`）
+
+### English
+
+- App + guest align to harness-cli `0.8.21`: short-reply / subagent Chat freeze from incomplete `message.source`
+
 ## 0.8.2 · 2026-11-20
 
 ### 中文
