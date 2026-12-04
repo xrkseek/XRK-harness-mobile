@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ui/theme/shapes.dart';
 
 import '../l10n/l10n.dart';
 
@@ -41,7 +42,7 @@ Future<ShellQuickAction?> showShellQuickPanel(
     // Material 3 draws its own drag handle; we paint one — keep a single bar.
     showDragHandle: false,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(AppShape.xl)),
     ),
     builder: (ctx) {
       final bottom = MediaQuery.paddingOf(ctx).bottom;

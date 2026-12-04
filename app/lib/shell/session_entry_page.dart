@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../ui/theme/shapes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
@@ -151,10 +152,10 @@ class _EntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: const Color(0xFF161618),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: AppShape.radiusMd,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppShape.radiusMd,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Row(

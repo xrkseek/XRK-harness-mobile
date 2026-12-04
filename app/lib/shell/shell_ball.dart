@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../ui/theme/shapes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Draggable / collapsible settings ball for [LocalHostShell].
@@ -141,7 +142,7 @@ class _ShellBallState extends State<ShellBall> {
               elevation: 0,
               shape: _collapsed
                   ? RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: AppShape.radiusMd,
                       side: const BorderSide(color: Color(0xFF3A3A3E)),
                     )
                   : const CircleBorder(side: BorderSide(color: Color(0xFF3A3A3E))),

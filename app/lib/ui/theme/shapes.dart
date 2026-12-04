@@ -6,25 +6,22 @@ import 'squircle.dart';
 
 /// 圆角词汇:**五档 + 胶囊**,全部连续曲率。
 ///
-/// 相邻两档之间约 1.4 倍,肉眼分得开,且每档用途固定:
+/// 与官方 Web `--dsw-radius-*` 对齐（触屏不再另放大一档）:
 ///
-/// | 档 | 半径 | 用途 |
+/// | 档 | 半径 | 用途 · Web 对照 |
 /// |---|---|---|
-/// | xs | 6 | 行内代码、角标、进度条端头 |
-/// | sm | 10 | Chip、工具图标块、小按钮、菜单项高亮 |
-/// | md | 14 | 卡片、代码井、输入框、菜单、主按钮 |
-/// | lg | 20 | 用户气泡、审批卡、设置分组卡 |
-/// | xl | 28 | 输入条(composer)、底部弹层、对话框 |
-/// | pill | — | 顶栏胶囊、模型胶囊、发送键、思考胶囊(StadiumBorder) |
-///
-/// XRK 官方 Web 的阶梯是 4/8/12/16/20/28(panel = 28),这里在触屏上整体
-/// 放大一点,但保留 28 作为最外层容器半径,与官方 composer 一致。
+/// | xs | 4 | 行内代码、角标 · `--dsw-radius-sm` |
+/// | sm | 8 | Chip、小按钮、控件 · `--dsw-radius-control` |
+/// | md | 10 | 卡片、输入框、列表行 · `--dsw-radius-lg`（InputBar） |
+/// | lg | 16 | 浮层内大卡 · `--dsw-radius-2xl` |
+/// | xl | 24 | 对话框、底部弹层 · `--dsw-radius-dialog` |
+/// | pill | — | 顶栏胶囊、模型胶囊、发送键（StadiumBorder） |
 abstract final class AppShape {
-  static const xs = 6.0;
-  static const sm = 10.0;
-  static const md = 14.0;
-  static const lg = 20.0;
-  static const xl = 28.0;
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 10.0;
+  static const lg = 16.0;
+  static const xl = 24.0;
 
   static const radiusXs = BorderRadius.all(Radius.circular(xs));
   static const radiusSm = BorderRadius.all(Radius.circular(sm));
@@ -38,7 +35,7 @@ abstract final class AppShape {
   /// 用户气泡 / 审批卡。
   static const bubble = SquircleBorder(borderRadius: radiusLg);
 
-  /// 对话框 / 输入条。
+  /// 对话框 / 输入条外框。
   static const dialog = SquircleBorder(borderRadius: radiusXl);
 
   /// 底部弹层:只有顶部两个角。

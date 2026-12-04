@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/material.dart';
+import '../ui/theme/shapes.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1804,7 +1805,7 @@ class _InterruptBanner extends StatelessWidget {
         : l10n.phoneInterruptionHint(interruption.count);
     return Material(
       elevation: 6,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppShape.radiusMd,
       color: const Color(0xFF1C1C1E),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
