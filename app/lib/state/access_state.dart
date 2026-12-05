@@ -27,7 +27,9 @@ import '../pets/pet_prefs.dart';
 import '../runtime/background_net.dart' show backgroundSettingsProvider;
 import '../runtime/runtime_bridge.dart' show RuntimePhase;
 import '../runtime/runtime_state.dart';
+import '../ui/chat/voice/speech_prepare.dart';
 import '../ui/chat/voice/voice_bridge.dart' show VoicePermission;
+import 'connection_state.dart' show activeConnectionProvider;
 import 'engine_control.dart';
 import 'hosts_state.dart';
 import 'notify_state.dart';
@@ -40,7 +42,7 @@ import 'voice_state.dart';
 const onboardingWantsVoiceKey = 'onboarding_wants_voice';
 
 /// What a person picks on first run: things the app does, not permission names.
-enum AccessFeature { files, pet, phone, background }
+enum AccessFeature { voice, files, pet, phone, background }
 
 /// One system permission or maker's switch, in the order first run walks
 /// them: the system's own dialogs first, then settings pages, the makers'
@@ -106,6 +108,7 @@ const vendorSwitches = <String, List<AccessItem>>{
 List<AccessItem> accessItemsFor(AccessFeature feature, String? vendor) {
   final own = vendorSwitches[vendor] ?? const <AccessItem>[];
   final items = switch (feature) {
+    AccessFeature.voice => [AccessItem.mic],
     AccessFeature.files => [AccessItem.storage],
     AccessFeature.pet => [AccessItem.overlay],
     AccessFeature.phone => [AccessItem.accessibility, AccessItem.notifications, AccessItem.popup],
@@ -242,8 +245,6 @@ class SystemAccessDriver implements AccessDriver {
 
   final Ref ref;
 
-  static const _voice = MethodChannel('xrk/voice');
-
   static Future<T?> _safe<T>(Future<T?> Function() read) async {
     try {
       return await read();
@@ -259,7 +260,8 @@ class SystemAccessDriver implements AccessDriver {
     final phone = ref.read(phoneProvider.notifier);
     final pet = ref.read(petOverlayProvider.notifier);
     final info = _safe(() => ref.read(backgroundSettingsProvider.future));
-    final mic = _safe(() async => switch (await _voice.invokeMethod<String>('permission')) {
+    // VoicePlugin (`xrk/voice`) — same grant Host WebView ASR and 系统权限 › 语音输入 use.
+    final mic = _safe(() async => switch (await const MethodChannel('xrk/voice').invokeMethod<String>('permission')) {
       'granted' => true,
       'denied' => false,
       _ => null,
@@ -309,7 +311,13 @@ class SystemAccessDriver implements AccessDriver {
         case AccessItem.mic:
           final voice = ref.read(voiceBridgeProvider);
           // Denied for good: only the app's permission page can turn it on.
-          if (await voice.requestPermission() == VoicePermission.blocked) await voice.openSettings();
+          final permission = await voice.requestPermission();
+          if (permission == VoicePermission.blocked) await voice.openSettings();
+          if (permission == VoicePermission.granted) {
+            // First-run walk: pull SenseVoice while Host is up (no-op if offline).
+            final connection = ref.read(activeConnectionProvider).value;
+            unawaited(ensureSpeechPrepared(connection?.client));
+          }
           return true;
         case AccessItem.storage:
           final access = await bridge.requestStorage();

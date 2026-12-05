@@ -239,7 +239,7 @@
   "chatChartPreview": "图表预览",
   "chatCopyCode": "复制代码",
   "chatChartClosed": "图表已关闭",
-  "chatVoiceMicrophoneFailed": "没能打开麦克风",
+  "chatVoiceMicrophoneFailed": "没能打开麦克风——可能被其他应用占用",
   "chatVoicePermissionOff": "麦克风权限已关闭",
   "chatVoicePermissionNeeded": "需要麦克风权限才能语音输入",
   "chatVoiceUnavailable": "这台手机没有可用的语音识别",

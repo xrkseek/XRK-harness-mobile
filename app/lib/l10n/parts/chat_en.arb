@@ -132,7 +132,7 @@
   "chatChartPreview": "Chart preview",
   "chatCopyCode": "Copy code",
   "chatChartClosed": "Chart closed",
-  "chatVoiceMicrophoneFailed": "Couldn’t open microphone",
+  "chatVoiceMicrophoneFailed": "Couldn’t open microphone — another app may be using it",
   "chatVoicePermissionOff": "Microphone access is off",
   "chatVoicePermissionNeeded": "Voice input needs microphone access",
   "chatVoiceUnavailable": "Speech recognition isn’t available on this phone",

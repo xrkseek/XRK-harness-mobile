@@ -134,18 +134,27 @@ class MethodChannelVoiceBridge implements VoiceBridge {
 
   @override
   Future<VoicePermission> requestPermission() async {
-    final result = await _methods.invokeMethod<String>('requestPermission');
-    return switch (result) {
-      'granted' => VoicePermission.granted,
-      'blocked' => VoicePermission.blocked,
-      _ => VoicePermission.denied,
-    };
+    try {
+      final result = await _methods.invokeMethod<String>('requestPermission');
+      return switch (result) {
+        'granted' => VoicePermission.granted,
+        'blocked' => VoicePermission.blocked,
+        _ => VoicePermission.denied,
+      };
+    } on MissingPluginException {
+      // Older shells without VoicePlugin cannot open the mic.
+      return VoicePermission.denied;
+    } on PlatformException {
+      return VoicePermission.denied;
+    }
   }
 
   @override
   Future<void> openSettings() async {
     try {
       await _methods.invokeMethod<void>('openSettings');
+    } on MissingPluginException {
+      // No native channel.
     } on PlatformException {
       // Nothing to open on this ROM.
     }

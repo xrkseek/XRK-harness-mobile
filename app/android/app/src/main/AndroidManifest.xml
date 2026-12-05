@@ -19,9 +19,7 @@
          scanner opens; the photo and paste paths work without it. Never required. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <!-- TODO(targetSdk >= 30): package visibility hides recognition services from
-         SpeechRecognizer.isRecognitionAvailable unless declared; add to <queries>:
-         <intent><action android:name="android.speech.RecognitionService" /></intent> -->
+    <!-- SpeechRecognizer package visibility: see <queries> RecognitionService below. -->
     <!-- Phone control `intent kind=alarm/timer` (normal permission; some clock apps require it). -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Optional "访问手机文件" mode: shared storage is bind-mounted at /sdcard in the Linux env. -->
@@ -369,6 +367,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- VoicePlugin capabilities / startRecognizer (targetSdk ≥ 30 package visibility). -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>

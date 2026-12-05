@@ -3,6 +3,20 @@
 > **读者**：终端用户 · 维护者  
 > 产品名：**XRK Harness 手机版**。版本号与主仓 `@xrkseek/harness-cli` 同号。
 
+## 0.8.28 · 2026-12-05
+
+### 中文
+
+- 本机听写：原生麦克风录音，guest SenseVoice + sherpa 转写
+- 设置球恢复「语音输入」，直达 ASR；占麦时 toast 提示
+- 快捷面板可滚动；深链失败时用 hash 回退
+
+### English
+
+- Local dictation: native mic → guest SenseVoice + sherpa
+- Settings ball「Voice input」restored (opens ASR); busy-mic toast
+- Scrollable quick panel; hash fallback when the Face bridge is late
+
 ## 0.8.21 · 2026-12-02
 
 ### 中文

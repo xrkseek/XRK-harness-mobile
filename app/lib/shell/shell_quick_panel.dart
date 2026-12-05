@@ -19,6 +19,8 @@ enum ShellQuickAction {
   phoneControl,
   appSettings,
   hostSettings,
+  /// Host Settings → Plugins (ASR / SenseVoice prepare).
+  voiceSettings,
   engineStatus,
   switchHost,
 }
@@ -62,72 +64,83 @@ Future<ShellQuickAction?> showShellQuickPanel(
         );
       }
 
+      // Small phones + safe-mode/extra tiles: keep the sheet scrollable so
+      // 「语音输入」is never clipped below the fold.
       return SafeArea(
         child: Padding(
           padding: EdgeInsets.only(bottom: bottom > 0 ? 0 : 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF3A3A3E),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    l10n.shellQuickPanel,
-                    style: const TextStyle(color: Color(0xFFE8E8E6), fontSize: 16, fontWeight: FontWeight.w600),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF3A3A3E),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-              ),
-              tile(
-                icon: Icons.refresh,
-                title: l10n.webRefresh,
-                subtitle: '重新加载当前页面；连不上则重试连接',
-                value: ShellQuickAction.refresh,
-              ),
-              if (inSafeMode)
-                tile(
-                  icon: Icons.shield_outlined,
-                  iconColor: const Color(0xFFF0B429),
-                  title: l10n.phoneSafeLeave,
-                  subtitle: l10n.phoneSafeNormalSettingsHint,
-                  value: ShellQuickAction.leaveSafeMode,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      l10n.shellQuickPanel,
+                      style: const TextStyle(color: Color(0xFFE8E8E6), fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                  ),
                 ),
-              tile(
-                icon: Icons.devices_other_outlined,
-                title: l10n.remoteSwitchHost,
-                subtitle: activeHostLabel ?? l10n.commonThisPhone,
-                value: ShellQuickAction.switchHost,
-              ),
-              tile(
-                icon: Icons.accessibility_new,
-                title: l10n.phoneControlTitle,
-                subtitle: '开关 · 无障碍 · Root · 自检',
-                value: ShellQuickAction.phoneControl,
-              ),
-              tile(
-                icon: Icons.settings_outlined,
-                title: l10n.commonSettings,
-                subtitle: '引擎 · 保活 · 外观 · 关于 · 更新',
-                value: ShellQuickAction.appSettings,
-              ),
-              if (hostTile == ShellQuickAction.hostSettings)
                 tile(
-                  icon: Icons.tune_outlined,
-                  title: 'Host 设置',
-                  subtitle: '模型 · 权限 · 插件 · Host 面板',
-                  value: ShellQuickAction.hostSettings,
+                  icon: Icons.refresh,
+                  title: l10n.webRefresh,
+                  subtitle: '重新加载当前页面；连不上则重试连接',
+                  value: ShellQuickAction.refresh,
                 ),
-              const SizedBox(height: 8),
-            ],
+                if (inSafeMode)
+                  tile(
+                    icon: Icons.shield_outlined,
+                    iconColor: const Color(0xFFF0B429),
+                    title: l10n.phoneSafeLeave,
+                    subtitle: l10n.phoneSafeNormalSettingsHint,
+                    value: ShellQuickAction.leaveSafeMode,
+                  ),
+                tile(
+                  icon: Icons.devices_other_outlined,
+                  title: l10n.remoteSwitchHost,
+                  subtitle: activeHostLabel ?? l10n.commonThisPhone,
+                  value: ShellQuickAction.switchHost,
+                ),
+                tile(
+                  icon: Icons.accessibility_new,
+                  title: l10n.phoneControlTitle,
+                  subtitle: '开关 · 无障碍 · Root · 自检',
+                  value: ShellQuickAction.phoneControl,
+                ),
+                tile(
+                  icon: Icons.settings_outlined,
+                  title: l10n.commonSettings,
+                  subtitle: '引擎 · 保活 · 外观 · 关于 · 更新',
+                  value: ShellQuickAction.appSettings,
+                ),
+                if (hostTile == ShellQuickAction.hostSettings) ...[
+                  tile(
+                    icon: Icons.mic_none_outlined,
+                    title: l10n.voiceSettingsTitle,
+                    subtitle: '本机听写 · SenseVoice 准备 · 试一句',
+                    value: ShellQuickAction.voiceSettings,
+                  ),
+                  tile(
+                    icon: Icons.tune_outlined,
+                    title: 'Host 设置',
+                    subtitle: '模型 · 权限 · 插件 · Host 面板',
+                    value: ShellQuickAction.hostSettings,
+                  ),
+                ],
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         ),
       );

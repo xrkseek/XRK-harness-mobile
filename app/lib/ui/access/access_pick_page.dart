@@ -22,6 +22,8 @@ import 'phone_mode_sheet.dart';
 ///   ▣  想让 XRK Harness 帮你做哪些事
 ///      选好后逐项开启
 ///   ╭──────────────────────────────────╮
+///   │ ▢ 语音输入                   ☐  │
+///   │   需要麦克风权限                  │
 ///   │ ▢ 读写手机里的文件            ☐  │
 ///   │   需要文件访问权限                │
 ///   │ ▢ 桌宠与悬浮窗               ☐  │
@@ -35,7 +37,9 @@ import 'phone_mode_sheet.dart';
 /// Picking 手机操控 shows its disclosure and then asks how it confirms
 /// (关键步骤先问我 / 全程自动), and 读写手机里的文件 what AI may then do, right
 /// there, the way their switches in settings do; declining either leaves the
-/// box empty.
+/// box empty. Voice is default-on so first ASR use already has RECORD_AUDIO
+/// when the walk finishes; later composer/Settings use re-prompts via
+/// [handleHostWebViewPermission] if the grant was skipped or denied.
 class AccessPickPage extends ConsumerStatefulWidget {
   const AccessPickPage({super.key, required this.onPicked, required this.onSkip});
 
@@ -48,8 +52,9 @@ class AccessPickPage extends ConsumerStatefulWidget {
 }
 
 class _AccessPickPageState extends ConsumerState<AccessPickPage> {
-  /// Product first-run: files, phone, and background stay on unless turned off.
+  /// Product first-run: voice, files, phone, and background stay on unless turned off.
   final _picked = <AccessFeature>{
+    AccessFeature.voice,
     AccessFeature.files,
     AccessFeature.phone,
     AccessFeature.background,

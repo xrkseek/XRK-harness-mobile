@@ -68,9 +68,22 @@ void main() {
     void expectPicked(WidgetTester tester, bool on) =>
         expect(tester.getSemantics(find.text('手机操控')), isSemantics(isChecked: on, hasCheckedState: true));
 
+    /// Default-on phone: clear then re-pick so disclosure + mode sheet appear.
+    Future<void> enterPhonePick(WidgetTester tester) async {
+      await _tapText(tester, '手机操控');
+      await _tapText(tester, '手机操控');
+    }
+
+    /// Drop other first-run defaults so 「开启所选」 does not open the files risk sheet.
+    Future<void> clearOtherDefaults(WidgetTester tester) async {
+      for (final name in ['语音输入', '读写手机里的文件', '后台持续运行']) {
+        await _tapText(tester, name);
+      }
+    }
+
     testWidgets('after the disclosure: two ways, neither chosen, the key waits for one', (tester) async {
       await pump(tester);
-      await _tapText(tester, '手机操控');
+      await enterPhonePick(tester);
       await _tapText(tester, '同意并开启');
       expect(find.byType(PhoneModeSheet), findsOneWidget);
       expect(find.text('选择确认方式'), findsOneWidget);
@@ -90,7 +103,7 @@ void main() {
 
     testWidgets('全程自动 says what stays with you, and is confirmed by name', (tester) async {
       final c = await pump(tester);
-      await _tapText(tester, '手机操控');
+      await enterPhonePick(tester);
       await _tapText(tester, '同意并开启');
       await _tapText(tester, '全程自动');
       expect(find.text('这些仍由你来操作'), findsOneWidget);
@@ -109,6 +122,7 @@ void main() {
       expectPicked(tester, true);
       expect(native.callsOf('setPolicies'), isEmpty);
 
+      await clearOtherDefaults(tester);
       await tester.tap(find.byKey(const ValueKey('access-primary')));
       await _frames(tester);
       expect(_modes(native), ['always']);
@@ -118,11 +132,12 @@ void main() {
 
     testWidgets('关键步骤先问我 is written the same way', (tester) async {
       await pump(tester);
-      await _tapText(tester, '手机操控');
+      await enterPhonePick(tester);
       await _tapText(tester, '同意并开启');
       await _tapText(tester, '关键步骤先问我');
       expect(find.text('这些仍由你来操作'), findsNothing);
       await _tapText(tester, '继续');
+      await clearOtherDefaults(tester);
       await tester.tap(find.byKey(const ValueKey('access-primary')));
       await _frames(tester);
       expect(_modes(native), ['ask']);
@@ -130,7 +145,7 @@ void main() {
 
     testWidgets('closed without a choice: not picked; picked again, asked again', (tester) async {
       await pump(tester);
-      await _tapText(tester, '手机操控');
+      await enterPhonePick(tester);
       await _tapText(tester, '同意并开启');
       await tester.tapAt(const Offset(195, 60));
       await _frames(tester);
@@ -145,12 +160,14 @@ void main() {
 
     testWidgets('unpicked after choosing: nothing is written', (tester) async {
       await pump(tester);
-      await _tapText(tester, '手机操控');
+      await enterPhonePick(tester);
       await _tapText(tester, '同意并开启');
       await _tapText(tester, '全程自动');
       await _tapText(tester, '开启全程自动');
       await _tapText(tester, '手机操控');
-      await _tapText(tester, '语音输入');
+      // Keep voice so 「开启所选」 stays enabled; drop files/background to skip risk sheets.
+      await _tapText(tester, '读写手机里的文件');
+      await _tapText(tester, '后台持续运行');
       await tester.tap(find.byKey(const ValueKey('access-primary')));
       await _frames(tester);
       expect(native.callsOf('setPolicies'), isEmpty);

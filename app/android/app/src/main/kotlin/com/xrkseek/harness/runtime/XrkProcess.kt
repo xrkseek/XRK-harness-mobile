@@ -115,12 +115,21 @@ class XrkProcess(
         val launchArgv = DirectLaunch.prootArguments(rootfs, manifest.launchArgv, direct)
         val allBinds = binds.filterNot { expand(it) == sameBind }.distinct()
         // PRoot's Node resolves through glibc, which fails A with a refused AAAA (#152): add Direct's resolver.
+        // Direct launch already passes sherpa/sharp dirs via --library-path; proot needs
+        // LD_LIBRARY_PATH so `sherpa-onnx-node` can dlopen linux-arm64 `.so` under /opt/xrk.
+        val prootLibraryPath = if (direct) null else guestNativeLibraryPath(rootfs, manifest.abi)
         val effectiveGuestEnv = guestEnv +
             ("XRK_GO_RUNTIME_ROOT" to rootfs.canonicalPath) +
             ("XRK_NATIVE_OPEN" to "1") +
             ("XRK_PLUGINS_DIR" to "/root/.xrk/plugins") +
             com.xrkseek.harness.phone.MobileApi.get(context).guestEnv() +
-            listOfNotNull(if (direct) null else "NODE_OPTIONS" to DirectLaunch.prootNodeOptions(guestEnv["NODE_OPTIONS"]))
+            listOfNotNull(
+                if (direct) null else "NODE_OPTIONS" to DirectLaunch.prootNodeOptions(guestEnv["NODE_OPTIONS"]),
+                prootLibraryPath?.let { libs ->
+                    val prior = guestEnv["LD_LIBRARY_PATH"]?.trim().orEmpty()
+                    "LD_LIBRARY_PATH" to if (prior.isEmpty()) libs else "$libs:$prior"
+                },
+            )
         var guestEnvPlaced = false
         check(manifest.launchArgv.isNotEmpty()) { "runtime manifest has no launch.argv" }
         var bindsPlaced = false
@@ -470,6 +479,17 @@ class XrkProcess(
         private val TOKEN_URL = Regex("""https?://[^\s'"]*[?&#]token=[A-Za-z0-9._~%-]+""")
         private val TOKEN_PARAM = Regex("""[?&#]token=([A-Za-z0-9._~%-]+)""")
         private val SECRET_KEY = Regex("(?i)(key|token|secret|password)")
+
+        /**
+         * Guest-visible colon path for Node native addons under proot (SenseVoice
+         * sherpa-onnx + sharp). Only directories that exist in [rootfs] are kept.
+         */
+        fun guestNativeLibraryPath(rootfs: File, abi: String): String? {
+            val parts = DirectLaunch.libraryDirectories(abi)
+                .filter { File(rootfs, it).isDirectory }
+                .map { "/$it" }
+            return parts.takeIf { it.isNotEmpty() }?.joinToString(":")
+        }
 
         fun canConnect(port: Int): Boolean = try {
             Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 500); true }

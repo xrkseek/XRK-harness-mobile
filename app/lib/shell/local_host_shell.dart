@@ -25,6 +25,8 @@ import '../remote/http/http_webview_cookies.dart';
 import '../runtime/local_footprint.dart';
 import '../runtime/runtime_bridge.dart';
 import '../runtime/runtime_state.dart';
+import '../state/voice_state.dart';
+import 'host_webview_mic.dart';
 import '../state/app_info.dart';
 import '../state/attachments.dart';
 import '../state/chat_reveal.dart';
@@ -99,6 +101,8 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
   String? _loadedUrl;
   var _pageReady = false;
   String? _openBridgeJs;
+  /// Face getUserMedia → native WavRecorder (Settings「试一句」/ composer mic).
+  late HostWebViewVoiceCapture _voiceCapture;
   StreamSubscription<IncomingShare>? _shares;
   StreamSubscription<LauncherEntry>? _launcherEntries;
   ComposeRequest? _pendingCompose;
@@ -745,7 +749,14 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
     _pageReady = false;
     _appliedInsetKey = null;
     _webError = null;
-    final controller = WebViewController()
+    final controller = WebViewController(
+      onPermissionRequest: (request) => unawaited(
+        handleHostWebViewPermission(
+          request: request,
+          voice: ref.read(voiceBridgeProvider),
+        ),
+      ),
+    )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF0B0B0C))
       ..setNavigationDelegate(
@@ -827,7 +838,22 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
       ..addJavaScriptChannel(
         'XrkAppCompose',
         onMessageReceived: (message) => _onComposeResult(message.message),
+      )
+      ..addJavaScriptChannel(
+        hostVoiceCaptureChannel,
+        onMessageReceived: (message) => unawaited(_voiceCapture.onMessage(message.message)),
       );
+    _voiceCapture = HostWebViewVoiceCapture(
+      voice: ref.read(voiceBridgeProvider),
+      runJavaScript: (js) async {
+        final c = _controller;
+        if (c == null) return;
+        await c.runJavaScript(js);
+      },
+      onCaptureFailed: (message) {
+        if (mounted) _toast(message);
+      },
+    );
     // TTS / <audio> bars in Host UI must play on tap without the Android
     // WebView default "requires user gesture" gate swallowing play().
     final platform = controller.platform;
@@ -1052,6 +1078,8 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
 })();''');
     // Session log / `<a download>` → XrkShell (Android WebView otherwise no-ops).
     await controller.runJavaScript(hostDownloadBridgeJs);
+    // Chromium mic → WavRecorder (avoids 「Could not start audio source」).
+    await controller.runJavaScript(hostNativeVoiceCaptureBridgeJs);
     // System back inside Face (modals → better-sidebar → Overview → leave).
     try {
       await controller.runJavaScript(
@@ -1288,6 +1316,13 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(builder: (_) => const EngineScreen()),
         );
+      case ShellQuickAction.voiceSettings:
+        final voiceOk = await _openWebSettings(sectionId: 'plugins', focus: 'asr');
+        if (!voiceOk && mounted) {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(builder: (_) => const EngineScreen()),
+          );
+        }
       case ShellQuickAction.hostSettings:
         final ok = await _openWebSettings(sectionId: 'general');
         if (!ok && mounted) {
@@ -1398,23 +1433,28 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
     }
   }
 
-  Future<bool> _openWebSettings({String sectionId = 'general'}) async {
+  Future<bool> _openWebSettings({String sectionId = 'general', String? focus}) async {
     final controller = _controller;
     if (controller == null || !_pageReady) {
       _toast(
         '页面还没就绪，稍后再试',
         actionLabel: sectionId == 'phone' ? '重试' : null,
-        onAction: sectionId == 'phone' ? () => unawaited(_openWebSettings(sectionId: 'phone')) : null,
+        onAction: sectionId == 'phone'
+            ? () => unawaited(_openWebSettings(sectionId: 'phone', focus: focus))
+            : null,
       );
       return false;
     }
-    // Prefer the Host bridge; fall back to clicking the sidebar Settings gear.
+    // Prefer the Host bridge (section + optional plugin card); fall back to gear.
     final sectionJson = jsonEncode(sectionId);
+    final focusArg = focus == null || focus.trim().isEmpty
+        ? ''
+        : ', ${jsonEncode(focus.trim())}';
     final script = '''
 (function(){
   try {
     if (typeof window.__xrkOpenSettings === 'function') {
-      window.__xrkOpenSettings($sectionJson);
+      window.__xrkOpenSettings($sectionJson$focusArg);
       return 'bridge';
     }
   } catch (e) {}
@@ -1429,14 +1469,18 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
       _toast(
         '打不开 Host 设置：请先打开左侧菜单，点底部「设置」',
         actionLabel: sectionId == 'phone' ? '再试一次' : null,
-        onAction: sectionId == 'phone' ? () => unawaited(_openWebSettings(sectionId: 'phone')) : null,
+        onAction: sectionId == 'phone'
+            ? () => unawaited(_openWebSettings(sectionId: 'phone', focus: focus))
+            : null,
       );
       return false;
     } catch (_) {
       _toast(
         '打开 Host 设置失败',
         actionLabel: sectionId == 'phone' ? '打开手机操控' : null,
-        onAction: sectionId == 'phone' ? () => unawaited(_openWebSettings(sectionId: 'phone')) : null,
+        onAction: sectionId == 'phone'
+            ? () => unawaited(_openWebSettings(sectionId: 'phone', focus: focus))
+            : null,
       );
       return false;
     }

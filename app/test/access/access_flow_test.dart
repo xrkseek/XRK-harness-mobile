@@ -65,16 +65,16 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('the pick', () {
-    testWidgets('nothing picked to begin with; 跳过 goes on and writes nothing', (tester) async {
+    testWidgets('defaults include voice/files/phone/background; 跳过 goes on and writes nothing', (tester) async {
       var done = 0;
       await _pump(tester, AccessStepPage(onDone: () => done++), FakeAccessDriver(offPhone));
       expect(find.text('想让 XRK Harness 帮你做哪些事'), findsOneWidget);
-      for (final name in ['读写手机里的文件', '桌宠与悬浮窗', '手机操控', '后台持续运行']) {
+      for (final name in ['语音输入', '读写手机里的文件', '手机操控', '后台持续运行']) {
         expect(find.text(name), findsOneWidget);
-        expect(tester.getSemantics(find.text(name)), isSemantics(isChecked: false, hasCheckedState: true));
+        expect(tester.getSemantics(find.text(name)), isSemantics(isChecked: true, hasCheckedState: true));
       }
-      expect(find.text('语音输入'), findsNothing);
-      expect(tester.widget<FilledButton>(find.byKey(_primary)).onPressed, isNull);
+      expect(find.text('桌宠与悬浮窗'), findsNothing);
+      expect(tester.widget<FilledButton>(find.byKey(_primary)).onPressed, isNotNull);
 
       await _tapText(tester, '跳过');
       expect(done, 1);
@@ -83,14 +83,20 @@ void main() {
       expect(prefs.containsKey(AccessSetupController.prefsKey), isFalse);
     });
 
-    testWidgets('voice model is not offered on first-run pick', (tester) async {
+    testWidgets('voice is offered without the old SenseVoice download pitch', (tester) async {
       await _pump(tester, AccessStepPage(onDone: () {}), FakeAccessDriver(offPhone));
-      expect(find.text('语音输入'), findsNothing);
+      expect(find.text('语音输入'), findsOneWidget);
+      expect(find.text('需要麦克风权限'), findsOneWidget);
       expect(find.text('离线识别，需下载约 241 MB 语音模型'), findsNothing);
     });
 
     testWidgets('手机操控 shows its disclosure first; not now leaves it unpicked', (tester) async {
       final c = await _pump(tester, AccessStepPage(onDone: () {}), FakeAccessDriver(offPhone));
+      // Default-on: first tap clears it without the disclosure.
+      await _tapText(tester, '手机操控');
+      expect(tester.getSemantics(find.text('手机操控')), isSemantics(isChecked: false, hasCheckedState: true));
+      expect(find.text('开启手机操控前'), findsNothing);
+
       await _tapText(tester, '手机操控');
       expect(find.text('开启手机操控前'), findsOneWidget);
       await _tapText(tester, '先不开');
@@ -112,6 +118,8 @@ void main() {
 
     testWidgets('files says what AI may then do, without an engine restart to mention', (tester) async {
       await _pump(tester, AccessStepPage(onDone: () {}), FakeAccessDriver(offPhone));
+      // Default-on: clear then re-pick to surface the risk notice.
+      await _tapText(tester, '读写手机里的文件');
       await _tapText(tester, '读写手机里的文件');
       expect(find.text('让 AI 访问手机文件？'), findsOneWidget);
       expect(find.text('AI 能读取和修改相册、下载、文档等手机文件。'), findsOneWidget);
@@ -137,7 +145,8 @@ void main() {
       );
       var done = 0;
       final c = await _pump(tester, AccessStepPage(onDone: () => done++), driver);
-      // Defaults already include files/phone/background; keep background only for this walk.
+      // Defaults already include voice/files/phone/background; keep background only for this walk.
+      await _tapText(tester, '语音输入');
       await _tapText(tester, '读写手机里的文件');
       await _tapText(tester, '手机操控');
       await _tapPrimary(tester);
@@ -293,7 +302,10 @@ void main() {
     testWidgets('everything already on: straight to the summary', (tester) async {
       final on = readingsWith(offPhone, mic: true, storage: true);
       await _pump(tester, AccessStepPage(onDone: () {}), FakeAccessDriver(on));
-      await _tapText(tester, '语音输入');
+      // Keep voice only — mic already granted → summary with nothing left to walk.
+      await _tapText(tester, '读写手机里的文件');
+      await _tapText(tester, '手机操控');
+      await _tapText(tester, '后台持续运行');
       await _tapPrimary(tester);
       expect(find.text('都开好了'), findsOneWidget);
     });
@@ -302,6 +314,11 @@ void main() {
   group('继续 on the summary', () {
     /// Picks 读写手机里的文件 (through its risk notice) and starts the walk.
     Future<void> pickFiles(WidgetTester tester) async {
+      await _tapText(tester, '语音输入');
+      await _tapText(tester, '手机操控');
+      await _tapText(tester, '后台持续运行');
+      // files is still default-on; clear then re-pick to surface the risk notice.
+      await _tapText(tester, '读写手机里的文件');
       await _tapText(tester, '读写手机里的文件');
       await tester.tap(find.byKey(const ValueKey('risk-confirm')));
       await _frames(tester);
@@ -398,6 +415,7 @@ void main() {
         expect(section, findsOneWidget, reason: feature.name);
       }
       for (final (feature, title) in [
+        (AccessFeature.voice, '语音输入'),
         (AccessFeature.files, '读写手机里的文件'),
         (AccessFeature.pet, '桌宠与悬浮窗'),
         (AccessFeature.phone, '手机操控'),

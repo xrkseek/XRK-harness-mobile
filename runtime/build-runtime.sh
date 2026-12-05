@@ -8,6 +8,7 @@
 #   COMPRESS=gz runtime/build-runtime.sh     # .tar.gz instead of .tar.xz
 #   RUNTIME_OUT=/path runtime/build-runtime.sh
 #   ENGINE_TGZ=/path/to/xrkseek-harness-cli-<ver>.tgz ENGINE_VERSION=<ver> …
+#   SHERPA_PACK_DIR=/path/to/dir   # optional: pre-packed sherpa-onnx-*.tgz (skip npm pack)
 #
 # Outputs (consumed by app/android/app/build.gradle.kts flavors):
 #   runtime/out/<abi>/assets/runtime/rootfs-<abi>.tar.xz
@@ -29,7 +30,7 @@ LOCKS="$HERE/locks"
 PY=(python3 -I "$HERE/lib/rtbuild.py")
 
 # ---- pinned inputs (override via environment; pinned hashes then must be updated too) ----
-RUNTIME_REVISION="${RUNTIME_REVISION:-r17}"  # r17: +libatomic1 for Node; r16 swapped engine to harness-cli
+RUNTIME_REVISION="${RUNTIME_REVISION:-r19}"  # r19: pack+extract sherpa (hard-fail); r18 soft WARN npm install; r17 +libatomic1
 ENGINE_PKG="${ENGINE_PKG:-@xrkseek/harness-cli}"
 ENGINE_VERSION="${ENGINE_VERSION:-0.7.15}"
 # Optional absolute path to a local `npm pack` / `pnpm release:stage` tarball.
@@ -320,7 +321,82 @@ PYEOF
   local got; got="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' \
     "$prefix/node_modules/@xrkseek/harness-cli/package.json")"
   [[ "$got" == "$ENGINE_VERSION" ]] || die "installed harness-cli $got != $ENGINE_VERSION"
+  # Local ASR (SenseVoice): sherpa-onnx-node + linux-$cpu platform binding under
+  # /opt/xrk/node_modules. A second `npm install` here reifies the whole prefix
+  # and dies on leftover `workspace:*` in nested @xrkseek/* metadata
+  # (EUNSUPPORTEDPROTOCOL) — soft WARN then shipped APKs that paint
+  # 「模型已就位，但 Host 缺 sherpa」. Pack + extract avoids that arborist walk.
+  install_sherpa_native "$cpu" "$prefix" "$bin" "${ENGINE_REGISTRY:-$NPM_REGISTRY}"
   merge_mobile_skill_seeds "$prefix"
+}
+
+# Drop wrong-arch sherpa platform folders left from a Windows ENGINE_TGZ pack.
+# Install JS wrapper + matching linux-$cpu binding by extracting tarballs (no
+# arborist reify — a second `npm install` dies on leftover workspace:*).
+# Prefer SHERPA_PACK_DIR (pre-packed on a machine that can reach npmjs); fall
+# back to `npm pack` on the build host. Either path hard-fails if incomplete.
+install_sherpa_native() {  # $1=npm cpu  $2=prefix  $3=npm bin dir  $4=registry
+  local cpu="$1" prefix="$2" bin="$3" registry="${4:-$NPM_REGISTRY}"
+  local sherpa_ver="2.0.1"
+  local sherpa_plat="linux-${cpu}"
+  local nm="$prefix/node_modules"
+  local wrong
+  mkdir -p "$nm"
+  # ENGINE_TGZ packed on Windows often ships sherpa-onnx-win-*; guest cannot use them.
+  for wrong in "$nm"/sherpa-onnx-win-* "$nm"/sherpa-onnx-darwin-*; do
+    [[ -e "$wrong" ]] || continue
+    log "removing host-arch sherpa leftover: $(basename "$wrong")"
+    rm -rf "$wrong"
+  done
+  local tmp; tmp="$(mktemp -d "$WORK/sherpa-pack.XXXXXX")"
+  local packs=()
+  if [[ -n "${SHERPA_PACK_DIR:-}" ]]; then
+    [[ -d "$SHERPA_PACK_DIR" ]] || die "SHERPA_PACK_DIR not a directory: $SHERPA_PACK_DIR"
+    local need_js="$SHERPA_PACK_DIR/sherpa-onnx-node-${sherpa_ver}.tgz"
+    local need_plat="$SHERPA_PACK_DIR/sherpa-onnx-${sherpa_plat}-${sherpa_ver}.tgz"
+    [[ -f "$need_js" ]] || die "missing $need_js (pack on a networked host, upload to SHERPA_PACK_DIR)"
+    [[ -f "$need_plat" ]] || die "missing $need_plat (pack on a networked host, upload to SHERPA_PACK_DIR)"
+    log "using pre-packed sherpa from SHERPA_PACK_DIR=$SHERPA_PACK_DIR"
+    cp -f "$need_js" "$need_plat" "$tmp/"
+  else
+    : > "$WORK/empty-user-npmrc"; : > "$WORK/empty-global-npmrc"
+    log "npm pack sherpa-onnx-node@$sherpa_ver + sherpa-onnx-${sherpa_plat}@$sherpa_ver"
+    if ! PATH="$bin:$PATH" npm pack \
+        "sherpa-onnx-node@${sherpa_ver}" \
+        "sherpa-onnx-${sherpa_plat}@${sherpa_ver}" \
+        --pack-destination "$tmp" \
+        --registry="$registry" \
+        --cache "$CACHE/npm" \
+        --userconfig "$WORK/empty-user-npmrc" \
+        --globalconfig "$WORK/empty-global-npmrc" \
+        --loglevel=warn; then
+      rm -rf "$tmp"
+      die "npm pack sherpa failed (registry=$registry) — set SHERPA_PACK_DIR or fix network; SenseVoice cannot ship without it"
+    fi
+  fi
+  local tgz name dest
+  shopt -s nullglob
+  packs=("$tmp"/*.tgz)
+  shopt -u nullglob
+  [[ ${#packs[@]} -ge 2 ]] || { rm -rf "$tmp"; die "sherpa pack produced ${#packs[@]} tarball(s), need ≥2 under $tmp"; }
+  for tgz in "${packs[@]}"; do
+    name="$(python3 -I -c 'import tarfile,json,sys
+t=tarfile.open(sys.argv[1])
+m=t.extractfile("package/package.json")
+print(json.load(m)["name"])' "$tgz")"
+    [[ -n "$name" ]] || { rm -rf "$tmp"; die "could not read package name from $tgz"; }
+    dest="$nm/$name"
+    rm -rf "$dest"
+    mkdir -p "$dest"
+    tar -xzf "$tgz" -C "$dest" --strip-components=1
+    log "extracted $name → $dest"
+  done
+  rm -rf "$tmp"
+  [[ -d "$nm/sherpa-onnx-node" ]] || die "sherpa-onnx-node missing after pack extract"
+  [[ -d "$nm/sherpa-onnx-${sherpa_plat}" ]] || die "sherpa-onnx-${sherpa_plat} missing after pack extract"
+  [[ -f "$nm/sherpa-onnx-${sherpa_plat}/sherpa-onnx.node" ]] \
+    || die "sherpa-onnx-${sherpa_plat}/sherpa-onnx.node missing — platform tarball incomplete"
+  log "sherpa-onnx-node@${sherpa_ver} + sherpa-onnx-${sherpa_plat}@${sherpa_ver} ready for local ASR"
 }
 
 # Fold harness-cli seeds/mobile/skills/* into seeds/skills/ so guest establish
@@ -503,6 +579,21 @@ PYEOF
     "$inputs_sha" "$(sha256 "$base")" "$(sha256 "$node")" "$(sha256 "$lockfile")" "$PNPM_INTEGRITY" "$SOURCE_DATE_EPOCH")"
   "${PY[@]}" manifest --abi "$abi" --report "$out/build-report.json" --jnilibs "$work/jnilibs.json" \
     --versions "$versions" --out "$assets/manifest.json" >&2
+
+  # -- verification: SenseVoice binding must be in the guest (Go lesson: do not ship without it) --
+  python3 -I - "$archive" "$npm_cpu" <<'PYEOF' || die "rootfs missing sherpa-onnx for local ASR"
+import sys, tarfile
+archive, cpu = sys.argv[1], sys.argv[2]
+need_node = f"opt/xrk/node_modules/sherpa-onnx-linux-{cpu}/sherpa-onnx.node"
+need_js = "opt/xrk/node_modules/sherpa-onnx-node/package.json"
+with tarfile.open(archive) as t:
+    names = set(t.getnames())
+missing = [p for p in (need_js, need_node) if p not in names]
+if missing:
+    print("missing in rootfs: %s" % ", ".join(missing), file=sys.stderr)
+    sys.exit(1)
+print("sherpa-onnx.node present in rootfs (%s)" % need_node, file=sys.stderr)
+PYEOF
 
   # -- verification: every jniLib and every ELF in the rootfs must match the ABI --
   local f bad=0

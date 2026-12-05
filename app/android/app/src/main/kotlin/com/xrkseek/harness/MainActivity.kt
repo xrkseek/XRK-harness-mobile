@@ -52,6 +52,8 @@ class MainActivity : FlutterActivity() {
             engine.plugins.add(com.xrkseek.harness.nativefiles.NativeFilesPlugin())
             engine.plugins.add(com.xrkseek.harness.web.WebFilesPlugin())
             engine.plugins.add(com.xrkseek.harness.launch.LaunchPlugin())
+            // Composer mic (WavRecorder / SpeechRecognizer) + RECORD_AUDIO grant for Host WebView trial.
+            engine.plugins.add(com.xrkseek.harness.voice.VoicePlugin())
             // In-app APK update (设置 › 关于).
             engine.plugins.add(com.xrkseek.harness.update.UpdatePlugin())
             engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())

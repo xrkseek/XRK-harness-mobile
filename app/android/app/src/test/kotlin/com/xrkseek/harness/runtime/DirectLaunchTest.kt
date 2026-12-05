@@ -54,6 +54,21 @@ class DirectLaunchTest {
         assertThrows(IllegalStateException::class.java) { DirectLaunch.libraryDirectories("unknown") }
     }
 
+    @Test fun prootGuestLibraryPathOnlyListsExistingRootfsDirs() {
+        val root = kotlin.io.path.createTempDirectory("proot-libs").toFile()
+        try {
+            assertNull(XrkProcess.guestNativeLibraryPath(root, "arm64-v8a"))
+            File(root, "opt/xrk/node_modules/sherpa-onnx-linux-arm64").mkdirs()
+            File(root, "usr/lib/aarch64-linux-gnu").mkdirs()
+            val path = XrkProcess.guestNativeLibraryPath(root, "arm64-v8a")!!
+            assertTrue(path.startsWith("/usr/lib/aarch64-linux-gnu"))
+            assertTrue(path.endsWith("/opt/xrk/node_modules/sherpa-onnx-linux-arm64") || path.contains("/opt/xrk/node_modules/sherpa-onnx-linux-arm64"))
+            assertFalse(path.contains("profiles"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun unchangedRuntimeCannotAccidentallyEnableDirect() {
         val root = kotlin.io.path.createTempDirectory("direct-old").toFile()
         try {

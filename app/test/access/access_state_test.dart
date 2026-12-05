@@ -32,6 +32,7 @@ void main() {
 
   group('feature → items', () {
     test('on vivo', () {
+      expect(accessItemsFor(AccessFeature.voice, 'vivo'), [AccessItem.mic]);
       expect(accessItemsFor(AccessFeature.files, 'vivo'), [AccessItem.storage]);
       expect(accessItemsFor(AccessFeature.pet, 'vivo'), [AccessItem.overlay]);
       expect(accessItemsFor(AccessFeature.phone, 'vivo'), [

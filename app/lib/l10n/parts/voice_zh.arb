@@ -17,7 +17,7 @@
   "voiceErrorClient": "无法启动系统识别，请检查语音服务",
   "voiceErrorSpeechTimeout": "没有听到声音，请再说一次",
   "voiceErrorNoMatch": "没有听清，再说一次",
-  "voiceErrorBusy": "系统识别正忙，请稍后再试",
+  "voiceErrorBusy": "麦克风或识别正忙——请关掉占用麦克风的应用后再试",
   "voiceErrorPermission": "需要麦克风权限才能语音输入",
   "voiceErrorTooManyRequests": "语音识别请求太频繁，请稍后再试",
   "voiceErrorDisconnected": "系统识别服务已断开",

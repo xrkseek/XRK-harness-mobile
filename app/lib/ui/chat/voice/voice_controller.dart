@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/voice_settings.dart';
 import '../mention/mention_text_controller.dart';
+import 'speech_prepare.dart';
 import 'voice_bridge.dart';
 
 enum VoicePhase { idle, starting, listening, transcribing }
