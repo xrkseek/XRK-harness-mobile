@@ -1,6 +1,6 @@
 # v0.8.28
 
-相对 v0.8.27：壳与引擎同号；本机听写可用（原生麦 → guest SenseVoice + sherpa）；设置球「语音输入」直达 ASR 卡；占麦时有明确 toast。
+相对 v0.8.27：壳与引擎同号；本机听写可用（原生麦 → guest SenseVoice + sherpa）；设置球「语音输入」直达 ASR 卡；占麦时有明确 toast。同号重发：补齐 en/ja 占麦文案，修好 PluginCard / AskDictation 语法损坏后再打进 guest 引擎。
 
 ## 壳
 
