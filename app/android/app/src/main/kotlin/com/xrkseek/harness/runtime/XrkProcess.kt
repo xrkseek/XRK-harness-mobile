@@ -118,10 +118,14 @@ class XrkProcess(
         // Direct launch already passes sherpa/sharp dirs via --library-path; proot needs
         // LD_LIBRARY_PATH so `sherpa-onnx-node` can dlopen linux-arm64 `.so` under /opt/xrk.
         val prootLibraryPath = if (direct) null else guestNativeLibraryPath(rootfs, manifest.abi)
-        val effectiveGuestEnv = guestEnv +
+        // Normal runs pin the main inventory so plugins stay under /root/.xrk even when
+        // other guest paths move. Safe mode must NOT: that pin reloads the broken
+        // third-party client overlay (e.g. office after sidebar soft-disable) and bricks
+        // the Web splash. Rescue XRK_HOME is already SafeMode.HOME — Host then uses
+        // `{XRK_HOME}/plugins` only if present (usually empty / absent).
+        val baseGuestEnv = guestEnv +
             ("XRK_GO_RUNTIME_ROOT" to rootfs.canonicalPath) +
             ("XRK_NATIVE_OPEN" to "1") +
-            ("XRK_PLUGINS_DIR" to "/root/.xrk/plugins") +
             com.xrkseek.harness.phone.MobileApi.get(context).guestEnv() +
             listOfNotNull(
                 if (direct) null else "NODE_OPTIONS" to DirectLaunch.prootNodeOptions(guestEnv["NODE_OPTIONS"]),
@@ -130,6 +134,11 @@ class XrkProcess(
                     "LD_LIBRARY_PATH" to if (prior.isEmpty()) libs else "$libs:$prior"
                 },
             )
+        val effectiveGuestEnv = if (safe) {
+            baseGuestEnv - "XRK_PLUGINS_DIR"
+        } else {
+            baseGuestEnv + ("XRK_PLUGINS_DIR" to "/root/.xrk/plugins")
+        }
         var guestEnvPlaced = false
         check(manifest.launchArgv.isNotEmpty()) { "runtime manifest has no launch.argv" }
         var bindsPlaced = false

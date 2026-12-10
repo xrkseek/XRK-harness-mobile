@@ -3,6 +3,18 @@
 > **读者**：终端用户 · 维护者  
 > 产品名：**XRK Harness 手机版**。版本号与主仓 `@xrkseek/harness-cli` 同号。
 
+## 0.8.29 · 2026-12-10
+
+### 中文
+
+- 品牌 Plan A 统一（光标 SVG / 圣诞标）+ guest 引擎重建
+- 安全模式不再强制 `XRK_PLUGINS_DIR=/root/.xrk/plugins`，避免侧栏软关后仍启用的第三方 client（如 office）把救援 Web 启动页打崩；正常启动仍钉主库存
+
+### English
+
+- Brand Plan A unify (SVG cursor / Christmas mark) + guest engine rebuild
+- Safe mode no longer pins `XRK_PLUGINS_DIR=/root/.xrk/plugins`, so a broken third-party client overlay (e.g. office left enabled after sidebar soft-disable) cannot brick the rescue Web splash; normal starts still pin the main inventory
+
 ## 0.8.28 · 2026-12-05
 
 ### 中文

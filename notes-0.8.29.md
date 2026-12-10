@@ -1,12 +1,7 @@
-# v0.8.29
+# XRK Harness 0.8.29
 
-相对 v0.8.28：壳与引擎同号；默认启动图标换成圣诞帽品牌标（与 Web/Desktop 同源）。
+Brand Plan A unify (SVG cursor / Christmas mark) + guest engine rebuild.
 
-## 壳
+## Safe-mode plugins (rebuild)
 
-* 默认 ic_launcher / round / foreground（各密度）同步圣诞 plate。
-* frost / ink / night 交替图标未改。
-
-## 引擎
-
-* guest runtime 使用本版 harness-cli（含 0.8.29 产品改动）。
+* Safe mode no longer pins `XRK_PLUGINS_DIR=/root/.xrk/plugins`, so a broken third-party client overlay (e.g. office left enabled after sidebar soft-disable) does not load into the rescue Web splash. Normal starts still pin the main inventory.
