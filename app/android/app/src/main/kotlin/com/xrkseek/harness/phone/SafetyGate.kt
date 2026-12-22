@@ -92,9 +92,9 @@ enum class ConfirmMode(val wire: String) {
     TASK("task"),
 
     /**
-     * 始终免确认: skip ordinary asks, first-visual grant, **and** plain unknown
-     * screenshot taps (models often tap where a11y has no node). Hard rules still
-     * apply (deny list, system pages, secrets, own app unless unlocked).
+     * 始终免确认: skip ordinary asks, first-visual grant, plain unknown screenshot
+     * taps, **and** soft layout/viewport drift cards before a coordinate gesture.
+     * Hard rules still apply (deny list, system pages, secrets, own app unless unlocked).
      * Long-press / swipe on a shot still confirm one-by-one (`forceOnce`).
      */
     ALWAYS("always");

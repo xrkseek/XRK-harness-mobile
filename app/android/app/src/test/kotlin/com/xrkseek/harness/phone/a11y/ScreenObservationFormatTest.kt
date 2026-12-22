@@ -99,9 +99,17 @@ class ScreenObservationFormatTest {
         assertTrue(before.elements.isNotEmpty())
         assertEquals(before.elements.map { it.observationKey }, after.elements.map { it.observationKey })
         assertFalse(after.text.contains("Hidden row after"))
-        val beforeObservation = ScreenObservation("example.app", beforeWindows, frame, false, false, false, ScreenFormat.observationKeys(beforeWindows))
-        val afterObservation = ScreenObservation("example.app", afterWindows, frame, false, false, false, ScreenFormat.observationKeys(afterWindows))
+        val beforeObservation = ScreenObservation(
+            "example.app", beforeWindows, frame, false, false, false,
+            ScreenFormat.observationKeys(beforeWindows), ScreenFormat.structureKeys(beforeWindows),
+        )
+        val afterObservation = ScreenObservation(
+            "example.app", afterWindows, frame, false, false, false,
+            ScreenFormat.observationKeys(afterWindows), ScreenFormat.structureKeys(afterWindows),
+        )
         assertTrue(afterObservation.changedFrom(beforeObservation))
+        // Off-budget label churn is content, not layout — coordinates on this frame stay valid.
+        assertTrue(afterObservation.reusableCoordinates(beforeObservation))
         val text = ScreenDigest.text("s1", before, "s2", after, observationChanged = afterObservation.changedFrom(beforeObservation))
         assertEquals(after.text, text)
         assertTrue(text, text.contains("另有"))

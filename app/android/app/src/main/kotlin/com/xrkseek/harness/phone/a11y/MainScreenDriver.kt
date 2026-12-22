@@ -23,10 +23,14 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.xrkseek.harness.phone.ActionResult
 import com.xrkseek.harness.phone.Availability
 import com.xrkseek.harness.phone.CollectResult
+import com.xrkseek.harness.phone.ConfirmMode
+import com.xrkseek.harness.phone.ConfirmRequest
+import com.xrkseek.harness.phone.Decision
 import com.xrkseek.harness.phone.PhoneControl
 import com.xrkseek.harness.phone.PhoneAction
 import com.xrkseek.harness.phone.PhoneDriver
 import com.xrkseek.harness.phone.PhoneRegistry
+import com.xrkseek.harness.phone.PhoneTasks
 import com.xrkseek.harness.phone.PhoneUnlocks
 import com.xrkseek.harness.phone.PhoneScreen
 import com.xrkseek.harness.phone.SafetyRules
@@ -531,13 +535,19 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
                 if (cap.ownAppInFront && !lifted.ownApp) return ActionResult(false, "这是 XRK 自己的界面，不操作。")
                 // l10n:keep agent screen result
                 if (unavailable(cap)) return ActionResult(false, "这一屏读不到内容（可能受敏感视图策略限制），不盲滑。请 handoff。", toSnapshot(publish(cap, false)))
-                // l10n:keep agent screen result
                 val current = observation(cap)
                 if (!current.reusableCoordinates(snap.observation)) {
-                    val reason = if (current.hasSecretFields || snap.observation.hasSecretFields)
-                        "当前或上次观察含密码 / 验证码 / 支付框，不按坐标滑动。请 handoff 交给用户。" // l10n:keep agent safety result
-                    else "无法确认当前界面仍与上一屏一致，没有滚动。请先看新屏幕。" // l10n:keep agent screen result
-                    return ActionResult(false, reason, toSnapshot(publish(cap, false)))
+                    if (current.hasSecretFields || snap.observation.hasSecretFields) {
+                        // l10n:keep agent safety result
+                        return ActionResult(false, "当前或上次观察含密码 / 验证码 / 支付框，不按坐标滑动。请 handoff 交给用户。", toSnapshot(publish(cap, false)))
+                    }
+                    when (admitLayoutDrift(snap, "「${snap.appLabel ?: snap.packageName ?: "当前应用"}」界面与上一屏不完全一致，仍要${dirWord}滚动？")) {
+                        LayoutAdmit.Proceed -> Unit
+                        LayoutAdmit.Denied -> return ActionResult(false,
+                            "用户拒绝了在界面可能已变化时继续滚动。请先看新屏幕，再决定下一步。", // l10n:keep agent screen result
+                            toSnapshot(publish(cap, false)))
+                        LayoutAdmit.Stopped -> return ActionResult(false, PhoneTasks.STOPPED_MESSAGE, toSnapshot(publish(cap, false)))
+                    }
                 }
                 refuseHalted(allowed)?.let { return it }
                 val screen = cap.screen
@@ -634,26 +644,60 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
             // l10n:keep agent screen result
             val current = observation(cap)
             if (!current.reusableCoordinates(snap.observation)) {
-                val reason = if (current.hasSecretFields || snap.observation.hasSecretFields)
-                    "当前或上次观察含密码 / 验证码 / 支付框，不执行坐标手势。请 handoff 交给用户。" // l10n:keep agent safety result
-                else "无法确认当前界面仍与截图一致，没有点击。请重新看屏幕。" // l10n:keep agent screen result
-                return ActionResult(false, reason, toSnapshot(publish(cap, false)))
+                if (current.hasSecretFields || snap.observation.hasSecretFields) {
+                    // l10n:keep agent safety result
+                    return ActionResult(false, "当前或上次观察含密码 / 验证码 / 支付框，不执行坐标手势。请 handoff 交给用户。", toSnapshot(publish(cap, false)))
+                }
+                val app = snap.appLabel ?: snap.packageName ?: "当前应用"
+                val pointHint = if (imagePoints.size == 1) "(${a.x}, ${a.y})" else "${imagePoints.size} 处"
+                when (admitLayoutDrift(snap, "「$app」界面与截图不完全一致，仍要点击截图上的 $pointHint？")) {
+                    LayoutAdmit.Proceed -> Unit
+                    LayoutAdmit.Denied -> return ActionResult(false,
+                        "用户拒绝了在界面可能已变化时继续点击。请先看新屏幕，再决定下一步。", // l10n:keep agent screen result
+                        toSnapshot(publish(cap, false)))
+                    LayoutAdmit.Stopped -> return ActionResult(false, PhoneTasks.STOPPED_MESSAGE, toSnapshot(publish(cap, false)))
+                }
             }
             // The same shared classifier is re-run on the full fresh tree, including ACTION_CLICK,
             // ancestry and every overlapping branch. A grant cannot preserve an obsolete classification.
             val freshEvidence = visualEvidence(cap)
+            var visualDrift = false
             for (i in screenPoints.indices) {
                 val ordinary = ordinaryByPoint[i] ?: continue
                 val (sx, sy) = screenPoints[i]
                 if (visual.scope(snap.id) !== originalScope || freshEvidence?.target(sx, sy) != ordinary) {
-                    return ActionResult(false, "截图中的目标或可确认范围已变化，没有执行。请重新读屏。", toSnapshot(publish(cap, false))) // l10n:keep agent safety result
+                    visualDrift = true
+                    break
+                }
+            }
+            if (visualDrift) {
+                val app = snap.appLabel ?: snap.packageName ?: "当前应用"
+                val pointHint = if (imagePoints.size == 1) "(${a.x}, ${a.y})" else "${imagePoints.size} 处"
+                when (admitLayoutDrift(snap, "「$app」截图目标可能已变化，仍要点击 $pointHint？")) {
+                    LayoutAdmit.Proceed -> Unit
+                    LayoutAdmit.Denied -> return ActionResult(false,
+                        "用户拒绝了在目标可能已变化时继续点击。请先看新屏幕，再决定下一步。", // l10n:keep agent screen result
+                        toSnapshot(publish(cap, false)))
+                    LayoutAdmit.Stopped -> return ActionResult(false, PhoneTasks.STOPPED_MESSAGE, toSnapshot(publish(cap, false)))
                 }
             }
             val currentImage = captureImageObservation(cap)
             if (cancelled(gen)) throw InterruptedException()
-            // l10n:keep agent screen result
-            if (currentImage == null || !image.sameViewportAs(currentImage, SystemClock.uptimeMillis())) return ActionResult(false,
-                "截图已过期、窗口几何已变化或无法重新截图，没有点击。请重新 screen 加 image 再点。", toSnapshot(publish(cap, false)))
+            if (currentImage == null) {
+                // l10n:keep agent screen result
+                return ActionResult(false, "无法重新截图，没有点击。请重新 screen 加 image 再点。", toSnapshot(publish(cap, false)))
+            }
+            if (!image.sameViewportAs(currentImage, SystemClock.uptimeMillis())) {
+                val app = snap.appLabel ?: snap.packageName ?: "当前应用"
+                val pointHint = if (imagePoints.size == 1) "(${a.x}, ${a.y})" else "${imagePoints.size} 处"
+                when (admitLayoutDrift(snap, "「$app」截图窗口几何可能已变化，仍要点击 $pointHint？")) {
+                    LayoutAdmit.Proceed -> Unit
+                    LayoutAdmit.Denied -> return ActionResult(false,
+                        "用户拒绝了在截图几何可能已变化时继续点击。请重新 screen 加 image 再点。", // l10n:keep agent screen result
+                        toSnapshot(publish(cap, false)))
+                    LayoutAdmit.Stopped -> return ActionResult(false, PhoneTasks.STOPPED_MESSAGE, toSnapshot(publish(cap, false)))
+                }
+            }
             beforeImage = currentImage
         } finally { cap.recycle() }
         if (cancelled(gen)) throw InterruptedException()
@@ -823,9 +867,43 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
 
     private fun unavailable(cap: Capture) = WindowContent.unavailable(cap.hiddenWindowTitle != null, cap.unreadableWindowTitle != null, cap.windows)
 
+    private enum class LayoutAdmit { Proceed, Denied, Stopped }
+
+    /**
+     * Soft mismatch between the screenshot and the live tree/viewport.
+     * Secrets already refused above. 始终免确认 / 本任务免确认 → proceed;
+     * otherwise ask the person once — never return a "请重新看屏幕" loop to the model.
+     */
+    private fun admitLayoutDrift(snap: Snapshot, sentence: String): LayoutAdmit {
+        if (coordinateTrustWaived()) return LayoutAdmit.Proceed
+        val offerWaiver = PhoneControl.peek()?.policies()?.confirmMode == ConfirmMode.TASK
+        return when (overlay.confirm(ConfirmRequest(
+            sentence = sentence,
+            appLabel = snap.appLabel,
+            packageName = snap.packageName,
+            firstInApp = false,
+            offerTaskWaiver = offerWaiver,
+        ))) {
+            Decision.ALLOW_ONCE, Decision.ALLOW_APP_FOR_TASK,
+            Decision.ALLOW_ALL_FOR_TASK, Decision.ALLOW_VISUAL_FOR_TASK -> LayoutAdmit.Proceed
+            Decision.STOP -> LayoutAdmit.Stopped
+            Decision.DENY, Decision.UNAVAILABLE -> LayoutAdmit.Denied
+        }
+    }
+
+    private fun coordinateTrustWaived(): Boolean {
+        val control = PhoneControl.peek() ?: return false
+        val p = control.policies()
+        if (p.confirmMode == ConfirmMode.ALWAYS) return true
+        if (p.confirmMode != ConfirmMode.TASK) return false
+        val id = control.liveTask()?.id ?: return false
+        return control.taskState(id)?.isWaived == true
+    }
+
     private fun observation(cap: Capture) = ScreenObservation(
         cap.packageName, cap.windows, cap.screen, cap.keyboardShown, unavailable(cap), cap.truncated || cap.partial,
         ScreenFormat.observationKeys(cap.windows),
+        ScreenFormat.structureKeys(cap.windows),
     )
 
     private fun locate(cap: Capture, el: ScreenElement): IndexedElement? =

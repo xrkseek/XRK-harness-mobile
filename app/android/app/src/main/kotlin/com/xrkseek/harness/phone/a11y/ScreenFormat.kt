@@ -229,6 +229,16 @@ object ScreenFormat {
         return out
     }
 
+    /** Control layout for coordinate reuse (bounds / role / id — not live text). */
+    internal fun structureKeys(windows: List<UiWindow>): List<String> {
+        val out = mutableListOf<String>()
+        fun walk(items: List<Item>) {
+            for (item in items) { out += item.structureKey(); walk(item.subs) }
+        }
+        for (window in windows) window.root?.let { walk(flatten(it, window, null)) }
+        return out
+    }
+
     /**
      * The list [fingerprint] names, in a newer capture. Scrolling a list can move it (a
      * collapsing app bar above it shrinks or grows), so besides an exact match this takes the
@@ -280,6 +290,18 @@ object ScreenFormat {
         }
 
         fun observationKey() = "${fingerprint()}|${content.orEmpty().length}:${content.orEmpty()}|${states.joinToString("|")}"
+
+        /**
+         * Layout identity for coordinate reuse: same control in the same place.
+         * Live label / input content are intentionally excluded — those belong in [observationKey]
+         * (digest / changedFrom), not in whether a screenshot's pixels are still valid to tap.
+         */
+        fun structureKey(): String {
+            val identity = "${node.className}|${node.viewId}|${node.password}"
+            return "w${window.id}|${node.bounds}|$kind|$role|$identity" +
+                (checkedState?.let { "|c=$it" } ?: "") +
+                "|${states.joinToString("|")}"
+        }
 
         fun key() = "$role|${clip(label, LABEL_CAP)}"
 

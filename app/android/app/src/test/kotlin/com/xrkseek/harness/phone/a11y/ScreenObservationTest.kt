@@ -9,9 +9,16 @@ class ScreenObservationTest {
     private fun observation(
         pkg: String = "example.app", window: Int = 1, bounds: Box = frame, keyboard: Boolean? = false,
         unavailable: Boolean = false, incomplete: Boolean = false, elements: List<String> = listOf("one"),
+        layout: List<String> = elements,
     ) = ScreenObservation(
         pkg, listOf(UiWindow(window, WindowKind.APP, pkg, null, bounds, null)), frame,
-        keyboard, unavailable, incomplete, elements,
+        keyboard, unavailable, incomplete, elements, layout,
+    )
+
+    private fun capture(windows: List<UiWindow>, keyboard: Boolean? = false) = ScreenObservation(
+        "example.app", windows, frame, keyboard, false, false,
+        ScreenFormat.observationKeys(windows),
+        ScreenFormat.structureKeys(windows),
     )
 
     @Test fun emptyToEmptyCannotVerifyAnActionOrScrollEnd() {
@@ -85,12 +92,102 @@ class ScreenObservationTest {
         assertEquals(ScreenVerdict.UNVERIFIABLE, ScreenVerdict.note(partial.comparableTo(readable), partial.changedFrom(readable), null, true))
     }
 
-    @Test fun contentAndStateChangesInvalidateCoordinateReuse() {
+    @Test fun contentSignatureChangeIsNotTheSameAsLayoutChange() {
+        // When only content keys are passed as both signatures (unit helper default), a content
+        // string change looks like a layout change too — that path is for synthetic tests.
         val before = observation(elements = listOf("target|old input"))
         val after = observation(elements = listOf("target|new input"))
         assertTrue(after.changedFrom(before))
         assertFalse(after.reusableCoordinates(before))
         assertTrue(after.comparableTo(before))
+    }
+
+    @Test fun liveLabelChurnKeepsCoordinateReuseWhenControlsStayPut() {
+        fun tree(banner: String): List<UiWindow> {
+            val overlay = UiNode(
+                className = "android.widget.TextView",
+                text = banner,
+                bounds = Box(40, 280, 360, 420),
+            )
+            val submit = UiNode(
+                className = "android.widget.Button",
+                text = "交卷",
+                clickable = true,
+                bounds = Box(40, 700, 360, 760),
+            )
+            return listOf(UiWindow(1, WindowKind.APP, "example.app", null, frame,
+                UiNode(bounds = frame, children = listOf(overlay, submit))))
+        }
+        val before = capture(tree("40 · ' · 19 · \" · 您确定要交卷吗? · 确定取消"))
+        val after = capture(tree("39 · ' · 52 · \" · 您确定要交卷吗? · 确定取消"))
+        assertNotEquals(before.elements, after.elements)
+        assertTrue(after.changedFrom(before))
+        assertTrue(after.reusableCoordinates(before))
+    }
+
+    @Test fun inputValueChurnKeepsCoordinateReuseOnTheSameFields() {
+        fun tree(value: String): List<UiWindow> {
+            val field = UiNode(
+                className = "android.widget.EditText",
+                hint = "Search",
+                text = value,
+                editable = true,
+                bounds = Box(20, 100, 380, 160),
+            )
+            val go = UiNode(
+                className = "android.widget.Button",
+                text = "Go",
+                clickable = true,
+                bounds = Box(20, 200, 380, 260),
+            )
+            return listOf(UiWindow(1, WindowKind.APP, "example.app", null, frame,
+                UiNode(bounds = frame, children = listOf(field, go))))
+        }
+        val before = capture(tree("old query"))
+        val after = capture(tree("new query"))
+        assertTrue(after.changedFrom(before))
+        assertTrue(after.reusableCoordinates(before))
+    }
+
+    @Test fun newControlInTheTreeInvalidatesCoordinateReuse() {
+        fun tree(withDialog: Boolean): List<UiWindow> {
+            val body = UiNode(
+                className = "android.widget.Button",
+                text = "交卷",
+                clickable = true,
+                bounds = Box(40, 700, 360, 760),
+            )
+            val children = if (!withDialog) listOf(body) else listOf(
+                UiNode(className = "android.widget.TextView", text = "您确定要交卷吗?", bounds = Box(40, 300, 360, 360)),
+                UiNode(className = "android.widget.Button", text = "确定", clickable = true, bounds = Box(200, 400, 360, 460)),
+                body,
+            )
+            return listOf(UiWindow(1, WindowKind.APP, "example.app", null, frame,
+                UiNode(bounds = frame, children = children)))
+        }
+        val before = capture(tree(withDialog = false))
+        val after = capture(tree(withDialog = true))
+        assertTrue(after.changedFrom(before))
+        assertFalse(after.reusableCoordinates(before))
+    }
+
+    @Test fun checkedStateChangeInvalidatesCoordinateReuse() {
+        fun tree(checked: Boolean): List<UiWindow> {
+            val box = UiNode(
+                className = "android.widget.CheckBox",
+                text = "Agree",
+                clickable = true,
+                checkable = true,
+                checked = checked,
+                bounds = Box(20, 200, 380, 260),
+            )
+            return listOf(UiWindow(1, WindowKind.APP, "example.app", null, frame,
+                UiNode(bounds = frame, children = listOf(box))))
+        }
+        val before = capture(tree(false))
+        val after = capture(tree(true))
+        assertTrue(after.changedFrom(before))
+        assertFalse(after.reusableCoordinates(before))
     }
 
     @Test fun unchangedSecretFieldsNeverAuthorizeCoordinatesFromTheirMaskedImage() {
@@ -108,9 +205,7 @@ class ScreenObservationTest {
                 UiNode(bounds = Box(20, 300, 380, 360), text = "Ordinary button", clickable = true),
             ))
             val windows = listOf(UiWindow(1, WindowKind.APP, "example.app", null, frame, root))
-            fun capture() = ScreenObservation("example.app", windows, frame, false, false, false,
-                ScreenFormat.observationKeys(windows))
-            val before = capture(); val current = capture()
+            val before = capture(windows); val current = capture(windows)
             assertEquals(listOf(inputBox), secretFieldBounds(windows))
             assertTrue(current.sameContext(before))
             assertFalse(current.changedFrom(before))
@@ -124,10 +219,8 @@ class ScreenObservationTest {
             hint = "Search", text = "password verification code otp", showingHint = false)
         val windows = listOf(UiWindow(1, WindowKind.APP, "example.app", null, frame,
             UiNode(bounds = frame, children = listOf(field))))
-        val before = ScreenObservation("example.app", windows, frame, false, false, false,
-            ScreenFormat.observationKeys(windows))
-        val current = ScreenObservation("example.app", windows, frame, false, false, false,
-            ScreenFormat.observationKeys(windows))
+        val before = capture(windows)
+        val current = capture(windows)
         assertTrue(secretFieldBounds(windows).isEmpty())
         assertTrue(current.reusableCoordinates(before))
     }
