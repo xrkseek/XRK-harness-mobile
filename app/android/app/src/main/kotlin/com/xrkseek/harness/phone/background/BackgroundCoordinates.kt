@@ -12,30 +12,58 @@ import com.xrkseek.harness.phone.a11y.VisualFrame
 internal data class BackgroundCoordinateRequest(
     val nonce: String, val gesture: String, val x: Int, val y: Int,
     val x2: Int? = null, val y2: Int? = null, val durationMs: Int = 400,
+    /** Extra taps after (x,y); tap only. */
+    val extraPoints: List<Pair<Int, Int>> = emptyList(),
 ) {
-    fun fits(width: Int, height: Int): Boolean = x in 0 until width && y in 0 until height &&
-        (gesture != "swipe" || x2 != null && y2 != null && x2 in 0 until width && y2 in 0 until height)
+    fun allPoints(): List<Pair<Int, Int>> = listOf(x to y) + extraPoints
+
+    fun fits(width: Int, height: Int): Boolean =
+        allPoints().all { (px, py) -> px in 0 until width && py in 0 until height } &&
+            (gesture != "swipe" || x2 != null && y2 != null && x2 in 0 until width && y2 in 0 until height)
 
     companion object {
         private val common = setOf(Proto.OP, Proto.OWNER, Proto.TARGET_IDENTITY_VERSION, Proto.PKG, Proto.TARGET_UID,
             Proto.BACKGROUND_COORDINATES, Proto.COORDINATE_OBSERVATION, Proto.GESTURE, Proto.X, Proto.Y)
         private val swipe = setOf(Proto.X2, Proto.Y2, Proto.DURATION_MS)
+        private val tapBatch = setOf(Proto.COORDINATE_POINTS)
         fun parse(keys: Set<String>, value: (String) -> Any?): BackgroundCoordinateRequest? {
             if (value(Proto.OP) != Proto.OP_COORDINATE || value(Proto.BACKGROUND_COORDINATES) !is Int ||
                 value(Proto.BACKGROUND_COORDINATES) != 1) return null
             val gesture = value(Proto.GESTURE) as? String ?: return null
             if (gesture !in setOf("tap", "long", "swipe") || !keys.containsAll(common) ||
-                keys.any { it !in common && (gesture != "swipe" || it !in swipe) }) return null
+                keys.any {
+                    it !in common &&
+                        (gesture != "swipe" || it !in swipe) &&
+                        (gesture != "tap" || it !in tapBatch)
+                }) return null
             val nonce = (value(Proto.COORDINATE_OBSERVATION) as? String)?.takeIf { it.isNotEmpty() && it.length <= 128 } ?: return null
             val x = value(Proto.X) as? Int ?: return null
             val y = value(Proto.Y) as? Int ?: return null
             if (x < 0 || y < 0) return null
-            if (gesture != "swipe") return BackgroundCoordinateRequest(nonce, gesture, x, y)
-            val x2 = value(Proto.X2) as? Int ?: return null
-            val y2 = value(Proto.Y2) as? Int ?: return null
-            val duration = if (Proto.DURATION_MS in keys) value(Proto.DURATION_MS) as? Int ?: return null else 400
-            if (x2 < 0 || y2 < 0 || duration !in 100..2000) return null
-            return BackgroundCoordinateRequest(nonce, gesture, x, y, x2, y2, duration)
+            if (gesture == "swipe") {
+                val x2 = value(Proto.X2) as? Int ?: return null
+                val y2 = value(Proto.Y2) as? Int ?: return null
+                val duration = if (Proto.DURATION_MS in keys) value(Proto.DURATION_MS) as? Int ?: return null else 400
+                if (x2 < 0 || y2 < 0 || duration !in 100..2000) return null
+                return BackgroundCoordinateRequest(nonce, gesture, x, y, x2, y2, duration)
+            }
+            val extras = if (gesture == "tap" && Proto.COORDINATE_POINTS in keys) {
+                val arr = value(Proto.COORDINATE_POINTS) as? IntArray ?: return null
+                if (arr.isEmpty() || arr.size % 2 != 0 || arr.size > 14) return null
+                val pairs = ArrayList<Pair<Int, Int>>(arr.size / 2)
+                var i = 0
+                while (i < arr.size) {
+                    val px = arr[i]; val py = arr[i + 1]
+                    if (px < 0 || py < 0) return null
+                    pairs.add(px to py)
+                    i += 2
+                }
+                if (pairs.any { it.first == x && it.second == y } ||
+                    pairs.toSet().size != pairs.size) return null
+                pairs
+            } else emptyList()
+            if (gesture != "tap" && extras.isNotEmpty()) return null
+            return BackgroundCoordinateRequest(nonce, gesture, x, y, extraPoints = extras)
         }
     }
 }

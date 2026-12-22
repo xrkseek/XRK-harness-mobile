@@ -3694,7 +3694,7 @@ class L10nZh extends L10n {
   String get chatChartClosed => '图表已关闭';
 
   @override
-  String get chatVoiceMicrophoneFailed => '没能打开麦克风';
+  String get chatVoiceMicrophoneFailed => '没能打开麦克风——可能被其他应用占用';
 
   @override
   String get chatVoicePermissionOff => '麦克风权限已关闭';
@@ -9285,7 +9285,7 @@ class L10nZh extends L10n {
   String get phoneConfirmTaskHint => '立即生效：每个任务只问一次';
 
   @override
-  String get phoneConfirmAlwaysHint => '立即生效：从不询问，直接操作';
+  String get phoneConfirmAlwaysHint => '立即生效：普通点按与已识别截图点击不再问';
 
   @override
   String get phoneConfirmTitle => '确认方式';
@@ -9294,7 +9294,7 @@ class L10nZh extends L10n {
   String get phoneConfirmAlwaysTitle => '始终免确认？';
 
   @override
-  String get phoneConfirmAlwaysBody => '打开 App、点按、发送、删除都直接做，不再问你。';
+  String get phoneConfirmAlwaysBody => '打开 App、点按、发送、删除、已识别的截图点击都直接做；未知坐标、敏感按钮、「每一步都确认」的 App 仍会逐次问你。';
 
   @override
   String get phoneConfirmSaveFailed => '没改成，稍后再试';
@@ -18874,7 +18874,7 @@ class L10nZh extends L10n {
   String get voiceErrorNoMatch => '没有听清，再说一次';
 
   @override
-  String get voiceErrorBusy => '系统识别正忙，请稍后再试';
+  String get voiceErrorBusy => '麦克风或识别正忙——请关掉占用麦克风的应用后再试';
 
   @override
   String get voiceErrorPermission => '需要麦克风权限才能语音输入';

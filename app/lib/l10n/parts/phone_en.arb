@@ -185,10 +185,10 @@
   "phoneConfirmAlways": "Always skip",
   "phoneConfirmAskHint": "Takes effect now: asks before entering a new app, sending, deleting or paying",
   "phoneConfirmTaskHint": "Takes effect now: asks once per task",
-  "phoneConfirmAlwaysHint": "Takes effect now: acts without asking",
+  "phoneConfirmAlwaysHint": "Takes effect now: ordinary taps and recognized screenshot taps skip asks",
   "phoneConfirmTitle": "Confirmation",
   "phoneConfirmAlwaysTitle": "Always skip confirmation?",
-  "phoneConfirmAlwaysBody": "Opening apps, tapping, sending and deleting will happen without asking you.",
+  "phoneConfirmAlwaysBody": "Opening apps, tapping, sending, deleting, and recognized screenshot taps go without asking; unknown coordinates, sensitive controls, and every-step apps still ask.",
   "phoneConfirmSaveFailed": "Couldn’t change. Try again later.",
   "phoneConfirmApplied": "Changed to “{mode}”. Applies on the next action.",
   "@phoneConfirmApplied": {

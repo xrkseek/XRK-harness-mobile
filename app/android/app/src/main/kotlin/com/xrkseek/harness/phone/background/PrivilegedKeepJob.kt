@@ -11,6 +11,7 @@ import android.content.Intent
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import com.xrkseek.harness.icons.LauncherIconPlugin
 import com.xrkseek.harness.phone.PhoneControl
 import com.xrkseek.harness.phone.a11y.A11yKeeper
 
@@ -40,6 +41,11 @@ class PrivilegedKeepJob : JobService() {
 
     class Receiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            // Update can resurrect the default LauncherMist next to a still-ENABLED
+            // custom icon → two home-screen entries until settle (icons/).
+            if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                LauncherIconPlugin.repairAfterUpdate(context)
+            }
             if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) schedule(context)
         }
     }

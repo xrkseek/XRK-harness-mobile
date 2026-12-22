@@ -1752,7 +1752,13 @@ class PrivilegedDisplayCore internal constructor(
         coordinateObservation = null
         response.putBoolean(Proto.ACTION_ATTEMPTED, true)
         when (action.gesture) {
-            "tap" -> injectTap(action.x, action.y, false)
+            "tap" -> {
+                val points = action.allPoints()
+                for ((index, p) in points.withIndex()) {
+                    injectTap(p.first, p.second, false)
+                    if (index < points.lastIndex) sleepChecked(120)
+                }
+            }
             "long" -> injectTap(action.x, action.y, true)
             "swipe" -> injectSwipe(action.x, action.y, checkNotNull(action.x2), checkNotNull(action.y2), action.durationMs)
         }

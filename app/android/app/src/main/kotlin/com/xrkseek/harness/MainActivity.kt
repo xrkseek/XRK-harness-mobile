@@ -40,13 +40,18 @@ class MainActivity : FlutterActivity() {
         val cache = FlutterEngineCache.getInstance()
         cache.get(ENGINE_ID)?.let { return it }
         return FlutterEngine(applicationContext).also { engine ->
-            // Thin shell: keep runtime + phone + file/media seams; drop B-tier UI plugins.
+            // Thin shell: Host WebView + phone/runtime. Keep system-entry plugins —
+            // long-press shortcuts, recent chats, and launcher-icon settle after update
+            // (without these, 「新对话」 only brings the app forward and updates can leave
+            // two launcher entries until the next settle).
             engine.plugins.add(RuntimePlugin())
             engine.plugins.add(PhonePlugin())
             engine.plugins.add(NotifyPlugin())
             engine.plugins.add(FilesPlugin())
             engine.plugins.add(LinksPlugin())
             engine.plugins.add(SharePlugin())
+            engine.plugins.add(com.xrkseek.harness.shortcuts.ShortcutsPlugin())
+            engine.plugins.add(com.xrkseek.harness.icons.LauncherIconPlugin())
             engine.plugins.add(com.xrkseek.harness.diagnostics.DiagnosticsPlugin())
             engine.plugins.add(com.xrkseek.harness.nativemedia.NativeMediaPlugin())
             engine.plugins.add(com.xrkseek.harness.nativefiles.NativeFilesPlugin())
@@ -100,6 +105,9 @@ class MainActivity : FlutterActivity() {
         // After LaunchScreen read what this launch's splash showed: the next ones show the icon
         // (and launch screen) chosen now (Android 13+).
         LaunchThemeSync.sync(this)
+        // Update / alias reset can leave a second Recents card with the pre-update snapshot.
+        // Keep this task; finishAndRemoveTask the other shell entries.
+        com.xrkseek.harness.icons.LauncherIconPlugin.pruneDuplicateShellTasks(this, keepTaskId = taskId)
     }
 
     /** Make FlutterView MATCH_PARENT even when size-compat first measured a narrow strip. */

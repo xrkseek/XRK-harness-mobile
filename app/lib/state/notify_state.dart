@@ -133,7 +133,15 @@ class NotifyPrefsController extends Notifier<NotifyPrefs> {
     }
   }
 
-  Future<void> setEnabled(bool v) => _save(_keys.enabled, v, (s) => s.copyWith(enabled: v));
+  Future<void> setEnabled(bool v) async {
+    await _save(_keys.enabled, v, (s) => s.copyWith(enabled: v));
+    // Master switch on → ask Android 13+ for POST_NOTIFICATIONS so「一轮结束」
+    // can post without sending the person to system Settings first.
+    if (v) {
+      await ref.read(notifyChannelProvider).requestPermission();
+      ref.invalidate(notifySystemStatusProvider);
+    }
+  }
   Future<void> setDone(bool v) => _save(_keys.done, v, (s) => s.copyWith(done: v));
   Future<void> setFailed(bool v) => _save(_keys.failed, v, (s) => s.copyWith(failed: v));
   Future<void> setApproval(bool v) => _save(_keys.approval, v, (s) => s.copyWith(approval: v));

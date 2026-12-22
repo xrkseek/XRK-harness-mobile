@@ -301,6 +301,18 @@ class NotifyChannel {
     }
   }
 
+  /// Android 13+ runtime [POST_NOTIFICATIONS]. Returns `granted` / `denied` / `blocked`
+  /// (same vocabulary as the mic grant). Pre-33 or no native side → `granted` / `denied`.
+  Future<String> requestPermission() async {
+    try {
+      return await _methods.invokeMethod<String>('requestPermission') ?? 'denied';
+    } on MissingPluginException {
+      return 'denied';
+    } on PlatformException {
+      return 'denied';
+    }
+  }
+
   /// Tells the live activity what to show (see [LivePush]).
   Future<void> live(LivePush push) => _call('live', push.toMap());
 

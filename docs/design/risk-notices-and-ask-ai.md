@@ -54,7 +54,7 @@
 
 | 操作 | 档 | 理由 |
 |---|---|---|
-| 始终免确认 | 高 | 打开 App、点按、发送、删除都不再问 |
+| 始终免确认 | 高 | 打开 App、点按、发送、删除、已识别的截图点击都不再问（未知坐标 / 敏感 / 每步确认 App 仍问） |
 | 应用名单放宽 | 高 | 银行支付类 App 可能冻结账号，后果在 App 外 |
 | 自动执行命令 / 完全权限 | 高 | 命令和改文件不再问 |
 | 访问手机文件 | 高 | 相册、文档可被读写 |
@@ -154,7 +154,7 @@
 
 | 提醒 | 标题 | 正文 | 主键 |
 |---|---|---|---|
-| 始终免确认（高） | 始终免确认？ / Always skip confirmation? | 打开 App、点按、发送、删除都直接做，不再问你。 / Opening apps, tapping, sending and deleting will happen without asking you. | 始终免确认 / Skip confirmation |
+| 始终免确认（高） | 始终免确认？ / Always skip confirmation? | 打开 App、点按、发送、删除、已识别的截图点击都直接做；未知坐标 / 敏感 / 每步确认 App 仍会问。 / Opening apps, tapping, sending, deleting, and recognized screenshot taps go without asking; unknown coordinates, sensitive controls, and every-step apps still ask. | 始终免确认 / Skip confirmation |
 | 应用名单：不碰 → 照常（高） | 让 XRK 操作「{app}」？ | 银行、支付类 App 会检测自动操作，可能限制登录甚至冻结账号；XRK 仍不会输密码、不会付款。 / Banking and payment apps detect automation and may restrict sign-in or freeze your account. XRK still won’t enter passwords or pay. | 我知道风险，仍然修改 / Change anyway（使用说明里引用了，不改） |
 | 应用名单：逐步确认 → 照常（高） | 「{app}」不再逐步确认？ | 微信这类 App 有风控，曾有手机助手操作后账号被强制下线；发消息等仍会先问你。 / Apps like WeChat watch for automation and have signed accounts out; sending messages still asks you first. | 同上 |
 | 自动执行命令 / 完全权限（高） | 开启完全权限？ / Turn on Full access? | AI 执行命令、改动文件前不再问你。 / AI won’t ask before running commands or changing files. | 开启完全权限 / Turn on Full access |

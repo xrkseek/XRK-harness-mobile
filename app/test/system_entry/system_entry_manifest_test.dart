@@ -96,9 +96,9 @@ void main() {
   });
 
   test('MainActivity registers both plugins', () {
-    final source = File('android/app/src/main/kotlin/io/github/xrkseek/dsh_app/MainActivity.kt').readAsStringSync();
+    final source = File('android/app/src/main/kotlin/com/xrkseek/harness/MainActivity.kt').readAsStringSync();
     expect(source, contains('engine.plugins.add(SharePlugin())'));
-    expect(source, contains('engine.plugins.add(ShortcutsPlugin())'));
+    expect(source, contains('engine.plugins.add(com.xrkseek.harness.shortcuts.ShortcutsPlugin())'));
     expect(source, contains('LauncherIconPlugin()'));
     expect(source, contains('override fun getMetaData()'));
   });

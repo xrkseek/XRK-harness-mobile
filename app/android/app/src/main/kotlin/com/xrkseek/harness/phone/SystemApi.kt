@@ -354,4 +354,37 @@ class Args(private val map: Map<String, Any?>) {
         val list = v as? List<*> ?: return listOfNotNull(Args(mapOf("x" to v)).int("x"))
         return list.mapNotNull { Args(mapOf("x" to it)).int("x") }
     }
+
+    /**
+     * `[{x,y}, …]` or `[[x,y], …]` for multi-tap. Null = key absent / unreadable;
+     * empty list = present but empty.
+     */
+    fun pointPairs(key: String): List<Pair<Int, Int>>? {
+        val v = map[key] ?: return null
+        val list = v as? List<*> ?: return null
+        if (list.isEmpty()) return emptyList()
+        val out = ArrayList<Pair<Int, Int>>(list.size)
+        for (item in list) {
+            val pair = when (item) {
+                is Map<*, *> -> {
+                    val nested = Args(item.entries.mapNotNull { (k, value) ->
+                        (k as? String)?.let { it to value }
+                    }.toMap())
+                    val x = nested.int("x"); val y = nested.int("y")
+                    if (x == null || y == null || x < 0 || y < 0) return null
+                    x to y
+                }
+                is List<*> -> {
+                    if (item.size < 2) return null
+                    val x = Args(mapOf("n" to item[0])).int("n")
+                    val y = Args(mapOf("n" to item[1])).int("n")
+                    if (x == null || y == null || x < 0 || y < 0) return null
+                    x to y
+                }
+                else -> return null
+            }
+            out.add(pair)
+        }
+        return out
+    }
 }

@@ -70,7 +70,7 @@ Stopping phone control also stops every reply in progress on this phone's engine
 
 - **Always ask** (default): asks before entering a new app, sending, deleting or paying.
 - **This task**: asks once per task. Choose **Allow for task** on the approval card, and the rest of the task goes ahead.
-- **Always skip**: acts without asking. Asks you to confirm before turning on.
+- **Always skip**: ordinary taps and **recognized screenshot taps** go without asking; unknown coordinates, long-press/swipe on a shot, sensitive buttons, and apps set to “confirm every step” still ask one by one. Asks you to confirm before turning on.
 
 When you pick Phone control during first-time setup, you choose once after agreeing to the disclosure: **Ask me at key steps** (Always ask) or **Fully automatic** (Always skip). You can change it here anytime.
 

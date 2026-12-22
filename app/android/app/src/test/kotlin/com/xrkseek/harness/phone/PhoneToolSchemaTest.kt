@@ -74,17 +74,21 @@ class PhoneToolSchemaTest {
         assertFalse(json.contains("\"minimum\""))
         assertFalse(json.contains("\"maximum\""))
         assertEquals(13, PhoneToolCatalog.tools.size)
+        val elementTap = PhoneToolCatalog.tools.single { it.name == PhoneToolCatalog.TAP }
+        assertEquals(listOf("screen"), elementTap.required)
+        assertTrue(elementTap.properties.keys.containsAll(listOf("screen", "id", "ids", "long")))
         val tap = PhoneToolCatalog.tools.single { it.name == PhoneToolCatalog.TAP_XY }
-        assertEquals(listOf("observation", "x", "y"), tap.required)
-        assertEquals(listOf("observation", "x", "y", "action", "x2", "y2", "duration_ms"), tap.properties.keys.toList())
+        assertEquals(listOf("observation"), tap.required)
+        assertEquals(listOf("observation", "x", "y", "points", "action", "x2", "y2", "duration_ms"), tap.properties.keys.toList())
         val gesture = tap.properties["action"] as Map<*, *>
         assertEquals("string", gesture["type"])
         assertEquals(listOf("tap", "long", "swipe"), gesture["enum"])
         for (key in listOf("x", "y")) {
             val field = tap.properties[key] as Map<*, *>
             assertEquals("integer", field["type"])
-            assertTrue((field["description"] as String).contains("从 0 开始"))
+            assertTrue((field["description"] as String).contains("二选一"))
         }
+        assertEquals("array", (tap.properties["points"] as Map<*, *>)["type"])
         for (key in listOf("x2", "y2", "duration_ms")) assertEquals("integer", (tap.properties[key] as Map<*, *>)["type"])
         val duration = (tap.properties["duration_ms"] as Map<*, *>)["description"] as String
         assertTrue(duration.contains("100–2000"))
@@ -175,6 +179,102 @@ class PhoneToolSchemaTest {
             assertTrue(confirmationText.last().contains(expected.toString()))
         }
         assertEquals(4, confirmations)
+    }
+
+    @Test fun multiPointTapXyIsOneActionAndOneConfirm() {
+        assertTrue(core.call(PhoneToolCatalog.TAP_XY, mapOf(
+            "observation" to "s1",
+            "points" to listOf(mapOf("x" to 1, "y" to 2), mapOf("x" to 3, "y" to 4)),
+            "action" to "long",
+        )).isError)
+        assertTrue(core.call(PhoneToolCatalog.TAP_XY, mapOf(
+            "observation" to "s1", "x" to 1, "y" to 2,
+            "points" to listOf(mapOf("x" to 3, "y" to 4)),
+        )).isError)
+        assertTrue(core.call(PhoneToolCatalog.TAP_XY, mapOf(
+            "observation" to "s1",
+            "points" to (1..9).map { mapOf("x" to it, "y" to it) },
+        )).isError)
+        assertTrue(actions.isEmpty())
+        assertEquals(0, confirmations)
+        assertFalse(core.call(PhoneToolCatalog.TAP_XY, mapOf(
+            "observation" to "s1",
+            "points" to listOf(
+                mapOf("x" to 10, "y" to 20),
+                mapOf("x" to 30, "y" to 40),
+                mapOf("x" to 50, "y" to 60),
+            ),
+        )).isError)
+        assertEquals(1, actions.size)
+        assertEquals(
+            PhoneAction.TapXY("s1", 10, 20, extraPoints = listOf(30 to 40, 50 to 60)),
+            actions.single(),
+        )
+        assertEquals(1, confirmations)
+        assertTrue(confirmationText.single().contains("3"))
+    }
+
+    @Test fun multiElementTapIsOneActionAndOneConfirm() {
+        val multiActions = mutableListOf<PhoneAction>()
+        var multiConfirms = 0
+        val multiText = mutableListOf<String>()
+        val multiDriver = object : PhoneDriver {
+            override val screen = PhoneScreen.MAIN
+            override fun availability() = Availability(true)
+            override fun foregroundPackage() = "example.app"
+            override fun observe(detail: Boolean, image: Boolean) = ScreenSnapshot("s1", "Example", "Example", "example.app")
+            override fun collect(screenId: String, listElementId: Int, maxPages: Int, until: String?) =
+                CollectResult(emptyList(), 0, "done", null)
+            override fun target(screenId: String, elementId: Int) = TargetInfo(
+                screenId, elementId, "按钮", "选项$elementId", "example.app", "Example",
+                isPassword = false, isSecretField = false, isEditable = false,
+            )
+            override fun perform(action: PhoneAction): ActionResult {
+                multiActions += action
+                return ActionResult(true, "done")
+            }
+            override fun open(target: PhoneAppIdentity): ActionResult = error("unexpected open")
+        }
+        val multiCore = PhoneCore(object : PhoneEnv {
+            override fun enabled() = true
+            override fun policies() = PhonePolicies()
+            override fun isLocked() = false
+            override fun a11yState() = A11yState.CONNECTED
+            override fun backgroundUnavailable() = "unavailable"
+            override fun zone() = ZoneId.of("Asia/Shanghai")
+            override fun notifyFix(kind: String) {}
+            override fun sleep(ms: Long) {}
+            override fun driver(screen: PhoneScreen) = if (screen == PhoneScreen.MAIN) multiDriver else null
+            override fun gate() = object : UserGate {
+                override fun confirm(request: ConfirmRequest): Decision {
+                    multiConfirms++; multiText += request.sentence; return Decision.ALLOW_ONCE
+                }
+                override fun handoff(reason: String, timeoutMs: Long): HandoffResult = error("unexpected handoff")
+                override fun status(text: String?) {}
+            }
+            override fun system() = object : SystemApi {
+                override fun apps() = emptyList<AppEntry>()
+                override fun isInstalled(pkg: String) = false
+                override fun prepareLaunch(app: AppEntry): Either<String, SystemLaunch> = error("unexpected")
+                override fun prepareUrl(url: String): Either<String, SystemLaunch> = error("unexpected")
+                override fun prepareIntent(spec: IntentSpec, selectedApp: AppEntry?): Either<String, SystemLaunch> = error("unexpected")
+                override fun launch(plan: SystemLaunch, dispatch: PhoneTasks.SystemDispatch): SysResult = error("unexpected")
+                override fun notify(title: String, text: String): SysResult = error("unexpected")
+                override fun clipboardSet(text: String): SysResult = error("unexpected")
+                override fun clipboardGet(): SysResult = error("unexpected")
+            }
+        }, PhoneTasks(), ActionLog())
+        try {
+            assertTrue(multiCore.call(PhoneToolCatalog.TAP, mapOf("screen" to "s1", "id" to 1, "ids" to listOf(2, 3))).isError)
+            assertTrue(multiCore.call(PhoneToolCatalog.TAP, mapOf("screen" to "s1", "ids" to listOf(1, 2), "long" to true)).isError)
+            assertTrue(multiActions.isEmpty())
+            assertFalse(multiCore.call(PhoneToolCatalog.TAP, mapOf("screen" to "s1", "ids" to listOf(1, 2, 3))).isError)
+            assertEquals(PhoneAction.Tap("s1", 1, false, listOf(2, 3)), multiActions.single())
+            assertEquals(1, multiConfirms)
+            assertTrue(multiText.single().contains("3"))
+        } finally {
+            multiCore.worker.shutdown()
+        }
     }
 
     @Test fun allFixedIntentKindsUseThePreparedLaunchConsumer() {

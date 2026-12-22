@@ -680,12 +680,30 @@ class PhoneCore(
         var summary: String
         when (name) {
             PhoneToolCatalog.TAP -> {
-                // l10n:keep agent tool result
-                id ?: return Out("tap 需要 id（元素编号）。", error = true)
+                val ids = a.intList("ids")?.takeIf { it.isNotEmpty() }
                 val long = a.bool("long") == true
-                action = PhoneAction.Tap(sid, id, long)
-                kind = if (long) WriteKind.LONG_TAP else WriteKind.TAP
-                summary = if (long) ui.get("phone_log_long_tap", "长按 %1\$s#%2\$d", sid.toString(), id) else ui.get("phone_log_tap", "点 %1\$s#%2\$d", sid.toString(), id) // l10n:keep test default
+                when {
+                    ids != null -> {
+                        // l10n:keep agent tool result
+                        if (long) return Out("ids 批量点按不支持 long；去掉 long，或对单个 id 长按。", error = true)
+                        // l10n:keep agent tool result
+                        if (a.has("id")) return Out("tap 不要同时传 id 与 ids。", error = true)
+                        if (ids.size > PhoneAction.TapXY.MAX_BATCH_POINTS)
+                            return Out("一次最多点 ${PhoneAction.TapXY.MAX_BATCH_POINTS} 个元素（多选题用 ids）。", error = true)
+                        if (ids.any { it < 1 } || ids.toSet().size != ids.size)
+                            return Out("ids 须为互不相同的正整数元素编号。", error = true) // l10n:keep
+                        action = PhoneAction.Tap(sid, ids.first(), false, ids.drop(1))
+                        kind = WriteKind.TAP
+                        summary = ui.get("phone_log_tap_multi", "点 %1\$s 上 %2\$d 个元素", sid.toString(), ids.size) // l10n:keep test default
+                    }
+                    id != null -> {
+                        action = PhoneAction.Tap(sid, id, long)
+                        kind = if (long) WriteKind.LONG_TAP else WriteKind.TAP
+                        summary = if (long) ui.get("phone_log_long_tap", "长按 %1\$s#%2\$d", sid.toString(), id) else ui.get("phone_log_tap", "点 %1\$s#%2\$d", sid.toString(), id) // l10n:keep test default
+                    }
+                    // l10n:keep agent tool result
+                    else -> return Out("tap 需要 id，或多选题用 ids（元素编号数组）。", error = true)
+                }
             }
             PhoneToolCatalog.TYPE -> {
                 // l10n:keep agent tool result
@@ -712,11 +730,7 @@ class PhoneCore(
                 summary = ui.get("phone_log_scroll", "滚动 %1\$s %2\$s", sid.toString(), dir.name.lowercase()) // l10n:keep test default
             }
             else -> {
-                val x = a.int("x")
-                val y = a.int("y")
-                // l10n:keep agent tool result
-                if (x == null || y == null || x < 0 || y < 0) return Out("tap_xy 需要非负整数 x 和 y。", error = true)
-                point = x to y
+                val pointsArg = a.pointPairs("points")
                 val gesture = when (a.str("action") ?: if (a.has("action")) "" else "tap") {
                     "tap" -> PhoneAction.CoordinateGesture.TAP
                     "long" -> PhoneAction.CoordinateGesture.LONG
@@ -725,14 +739,41 @@ class PhoneCore(
                 }
                 val duration = if (a.has("duration_ms")) a.int("duration_ms") else 400
                 val x2 = a.int("x2"); val y2 = a.int("y2")
-                if (gesture == PhoneAction.CoordinateGesture.SWIPE &&
-                    (x2 == null || y2 == null || x2 < 0 || y2 < 0 || duration == null || duration !in 100..2000))
-                    return Out("swipe 需要非负终点 x2/y2，duration_ms 为 100–2000。", error = true) // l10n:keep
-                if (gesture != PhoneAction.CoordinateGesture.SWIPE && (a.has("x2") || a.has("y2") || a.has("duration_ms")))
-                    return Out("终点与 duration_ms 只用于 swipe。", error = true) // l10n:keep
-                action = PhoneAction.TapXY(sid, x, y, gesture, x2, y2, (duration ?: 400).toLong())
-                kind = WriteKind.TAP_XY
-                summary = ui.get("phone_log_coordinate", "坐标手势 %1\$s · %2\$s", gesture.name.lowercase(), sid) // l10n:keep test default
+                if (pointsArg != null) {
+                    // l10n:keep agent tool result
+                    if (gesture != PhoneAction.CoordinateGesture.TAP)
+                        return Out("points 只用于 tap（多选题一次点多个位置）；long / swipe 仍用单点 x/y。", error = true)
+                    // l10n:keep agent tool result
+                    if (a.has("x") || a.has("y")) return Out("tap_xy 不要同时传 points 与 x/y。", error = true)
+                    if (a.has("x2") || a.has("y2") || a.has("duration_ms"))
+                        return Out("终点与 duration_ms 只用于 swipe。", error = true) // l10n:keep
+                    if (pointsArg.isEmpty()) return Out("points 不能为空。", error = true) // l10n:keep
+                    if (pointsArg.size > PhoneAction.TapXY.MAX_BATCH_POINTS)
+                        return Out("一次最多点 ${PhoneAction.TapXY.MAX_BATCH_POINTS} 个截图位置（多选题用 points）。", error = true)
+                    if (pointsArg.toSet().size != pointsArg.size)
+                        return Out("points 里不要重复同一坐标。", error = true) // l10n:keep
+                    val first = pointsArg.first()
+                    point = first
+                    action = PhoneAction.TapXY(sid, first.first, first.second, PhoneAction.CoordinateGesture.TAP,
+                        extraPoints = pointsArg.drop(1))
+                    kind = WriteKind.TAP_XY
+                    summary = ui.get("phone_log_coordinate_multi", "坐标连点 %1\$d 处 · %2\$s", pointsArg.size, sid) // l10n:keep test default
+                } else {
+                    val x = a.int("x")
+                    val y = a.int("y")
+                    // l10n:keep agent tool result
+                    if (x == null || y == null || x < 0 || y < 0)
+                        return Out("tap_xy 需要非负整数 x 和 y，或多选题用 points:[{x,y},…]。", error = true)
+                    point = x to y
+                    if (gesture == PhoneAction.CoordinateGesture.SWIPE &&
+                        (x2 == null || y2 == null || x2 < 0 || y2 < 0 || duration == null || duration !in 100..2000))
+                        return Out("swipe 需要非负终点 x2/y2，duration_ms 为 100–2000。", error = true) // l10n:keep
+                    if (gesture != PhoneAction.CoordinateGesture.SWIPE && (a.has("x2") || a.has("y2") || a.has("duration_ms")))
+                        return Out("终点与 duration_ms 只用于 swipe。", error = true) // l10n:keep
+                    action = PhoneAction.TapXY(sid, x, y, gesture, x2, y2, (duration ?: 400).toLong())
+                    kind = WriteKind.TAP_XY
+                    summary = ui.get("phone_log_coordinate", "坐标手势 %1\$s · %2\$s", gesture.name.lowercase(), sid) // l10n:keep test default
+                }
             }
         }
         val driver = when (val d = driverFor(which, owner)) {
@@ -741,29 +782,80 @@ class PhoneCore(
         }
         if (env.isLocked()) return locked(summary)
         lastScreen = which
-        val visual = (action as? PhoneAction.TapXY)?.let { driver.coordinateTarget(it) }
-        val target: TargetInfo? = if (id != null && kind != WriteKind.TAP_XY) {
-            driver.target(sid, id) ?: return stale(driver, sid, summary, owner)
-        } else {
-            visual?.target
+        // Resolve + gate every target in a batch (多选题) before the first physical tap.
+        data class Gated(val target: TargetInfo?, val visual: VisualTarget?, val point: Pair<Int, Int>?)
+        val gated: List<Gated> = when (action) {
+            is PhoneAction.Tap -> action.allIds().map { eid ->
+                val t = driver.target(sid, eid) ?: return stale(driver, sid, summary, owner)
+                Gated(t, null, null)
+            }
+            is PhoneAction.TapXY -> action.allPoints().map { (px, py) ->
+                val step = action.copy(x = px, y = py, extraPoints = emptyList())
+                val v = driver.coordinateTarget(step)
+                Gated(v?.target, v, px to py)
+            }
+            else -> {
+                val visual = null
+                val t = if (id != null && kind != WriteKind.TAP_XY) {
+                    driver.target(sid, id) ?: return stale(driver, sid, summary, owner)
+                } else null
+                listOf(Gated(t, visual, point))
+            }
         }
+        val target = gated.first().target
+        val visual = gated.first().visual
         val secret = kind == WriteKind.TYPE && SafetyRules.isSecretTarget(target)
         if (kind == WriteKind.TYPE && !secret) {
             summary = ui.get("phone_log_type", "输入 %1\$s#%2\$d（%3\$d 字%4\$s）", sid, id!!, typed!!.length, if (submit) ui.get("phone_log_submit", "，提交") else "") // l10n:keep test default
         }
-        val pkg = target?.packageName ?: driver.foregroundPackage()
-        val appLabel = target?.appLabel
+        val pkg = gated.mapNotNull { it.target?.packageName }.firstOrNull() ?: driver.foregroundPackage()
+        val appLabel = gated.mapNotNull { it.target?.appLabel }.firstOrNull()
         val app = appLabel ?: pkg
-        val verdict = safety.checkWrite(kind, target, pkg, appLabel, typed, submit, point, action as? PhoneAction.TapXY, which, visual)
-        var decision = when (val r = safety.resolve(verdict, scope, owner)) {
-            is SafetyGate.Result.No -> return Out(r.message, error = true, app = app, summary = summary, decision = r.decision)
-            is SafetyGate.Result.Go -> r.decision
-        }
-        if (action is PhoneAction.TapXY && visual != null &&
-            !(verdict is SafetyGate.Verdict.Confirm && verdict.reason == "tap_xy")) {
-            when (val r = safety.resolve(safety.checkVisual(action, visual, owner), scope, owner)) {
+        var decision = "allowed"
+        // One user card covers the whole multi-select batch (e.g. 学习通 A+B+C), not N cards.
+        var batchConfirmDone = false
+        var batchForceOnceDone = false
+        for (g in gated) {
+            val stepXy = (action as? PhoneAction.TapXY)?.let { base ->
+                val p = g.point ?: return@let base
+                base.copy(x = p.first, y = p.second, extraPoints = emptyList())
+            }
+            var verdict = safety.checkWrite(
+                kind, g.target, g.target?.packageName ?: pkg, g.target?.appLabel ?: appLabel,
+                typed, submit, g.point, stepXy, which, g.visual,
+            )
+            if (batchConfirmDone && verdict is SafetyGate.Verdict.Confirm) {
+                verdict = SafetyGate.Verdict.Allow
+            } else if (gated.size > 1 && verdict is SafetyGate.Verdict.Confirm) {
+                val base = verdict.request.sentence
+                verdict = SafetyGate.Verdict.Confirm(
+                    verdict.request.copy(
+                        sentence = ui.get(
+                            "phone_confirm_batch_tap",
+                            "允许连点本屏 %1\$d 处（多选一次完成）？%2\$s",
+                            gated.size,
+                            base,
+                        ), // l10n:keep test default
+                    ),
+                    verdict.packageName,
+                    verdict.reason,
+                )
+            }
+            when (val r = safety.resolve(verdict, scope, owner)) {
                 is SafetyGate.Result.No -> return Out(r.message, error = true, app = app, summary = summary, decision = r.decision)
-                is SafetyGate.Result.Go -> if (r.decision != "allowed") decision = r.decision
+                is SafetyGate.Result.Go -> {
+                    if (r.decision != "allowed") decision = r.decision
+                    if (verdict is SafetyGate.Verdict.Confirm) {
+                        batchConfirmDone = true
+                        if (verdict.reason == "tap_xy") batchForceOnceDone = true
+                    }
+                }
+            }
+            if (stepXy != null && g.visual != null && !batchForceOnceDone) {
+                when (val r = safety.resolve(safety.checkVisual(stepXy, g.visual, owner), scope, owner)) {
+                    is SafetyGate.Result.No -> return Out(r.message, error = true, app = app, summary = summary, decision = r.decision)
+                    is SafetyGate.Result.Go -> if (r.decision != "allowed") decision = r.decision
+                }
             }
         }
         if (!tasks.isCurrent(owner) || Thread.currentThread().isInterrupted) return stoppedOut(summary)

@@ -410,23 +410,61 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
     }
 
     private fun tap(a: PhoneAction.Tap, gen: Long, allowed: () -> Boolean): ActionResult {
-        val res = resolve(a.screenId, a.elementId)
-        val r = res as? Resolved ?: return res as ActionResult
-        try {
-            refuseWrite(r)?.let { return it }
-            if (r.el.kind == ElementKind.LIST) {
+        val ids = a.allIds()
+        if (ids.size == 1) {
+            val res = resolve(a.screenId, a.elementId)
+            val r = res as? Resolved ?: return res as ActionResult
+            try {
+                refuseWrite(r)?.let { return it }
+                if (r.el.kind == ElementKind.LIST) {
+                    // l10n:keep agent screen result
+                    return ActionResult(false, "[${a.elementId}] 是列表本身，不能点。看更多用 scroll，整理全部条目用 collect。")
+                }
+                refuseHalted(allowed)?.let { return it }
+                val before = clock.count
+                val out = actuator.click(r.node, r.el.bounds, r.cap.screen, a.long)
+                val what = short(r.el.label.ifEmpty { r.el.role })
                 // l10n:keep agent screen result
-                return ActionResult(false, "[${a.elementId}] 是列表本身，不能点。看更多用 scroll，整理全部条目用 collect。")
-            }
+                if (!out.accepted) return ActionResult(false, "系统没有接受这次${if (a.long) "长按" else "点击"}「$what」。", observeQuiet())
+                // l10n:keep agent screen result
+                return after(before, r.snap, gen, "已提交${if (a.long) "长按" else "点击"}「$what」。")
+            } finally { r.cap.recycle() }
+        }
+        // Multi-select (ids): tap each on the same screen, settle once at the end.
+        // l10n:keep agent screen result
+        if (a.long) return ActionResult(false, "批量点按不支持长按。")
+        val snap = latest
+        if (snap == null || snap.id != a.screenId) {
+            // l10n:keep agent screen result
+            return ActionResult(false, "屏幕编号 ${a.screenId} 已过期，请先看新屏幕再点。", observeQuiet())
+        }
+        refuseHalted(allowed)?.let { return it }
+        val before = clock.count
+        val labels = ArrayList<String>(ids.size)
+        for ((index, eid) in ids.withIndex()) {
+            if (cancelled(gen)) throw InterruptedException()
             refuseHalted(allowed)?.let { return it }
-            val before = clock.count
-            val out = actuator.click(r.node, r.el.bounds, r.cap.screen, a.long)
-            val what = short(r.el.label.ifEmpty { r.el.role })
-            // l10n:keep agent screen result
-            if (!out.accepted) return ActionResult(false, "系统没有接受这次${if (a.long) "长按" else "点击"}「$what」。", observeQuiet())
-            // l10n:keep agent screen result
-            return after(before, r.snap, gen, "已提交${if (a.long) "长按" else "点击"}「$what」。")
-        } finally { r.cap.recycle() }
+            val res = resolve(a.screenId, eid)
+            val r = res as? Resolved ?: return res as ActionResult
+            try {
+                refuseWrite(r)?.let { return it }
+                if (r.el.kind == ElementKind.LIST) {
+                    // l10n:keep agent screen result
+                    return ActionResult(false, "[$eid] 是列表本身，不能点。多选题请点选项编号，不是列表。")
+                }
+                val what = short(r.el.label.ifEmpty { r.el.role })
+                val out = actuator.click(r.node, r.el.bounds, r.cap.screen, false)
+                // l10n:keep agent screen result
+                if (!out.accepted) {
+                    val done = if (labels.isEmpty()) "" else "已点 ${labels.joinToString("、")}；"
+                    return ActionResult(false, "${done}系统没有接受对「$what」的点击，已停止连点。请先读屏。", observeQuiet())
+                }
+                labels.add(what)
+            } finally { r.cap.recycle() }
+            if (index < ids.lastIndex) clock.pause(140) { cancelled(gen) }
+        }
+        // l10n:keep agent screen result
+        return after(before, snap, gen, "已提交连点 ${ids.size} 处：${labels.joinToString("、")}。")
     }
 
     private fun type(a: PhoneAction.Type, gen: Long, allowed: () -> Boolean): ActionResult {
@@ -558,9 +596,19 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         val geometry = image.geometry
         // l10n:keep agent screen result
         if (!image.isFresh(SystemClock.uptimeMillis())) return ActionResult(false, "截图已超过 30 秒，没有点击。请重新 screen 加 image 再点。", observeQuiet())
-        val point = geometry.toScreen(a.x, a.y)
-            // l10n:keep agent screen result
-            ?: return ActionResult(false, "坐标 (${a.x}, ${a.y}) 不在这张截图里（${geometry.width}×${geometry.height}）。")
+        val imagePoints = a.allPoints()
+        // l10n:keep agent screen result
+        if (imagePoints.size > 1 && a.gesture != PhoneAction.CoordinateGesture.TAP) {
+            return ActionResult(false, "多点坐标只支持 tap；long / swipe 请用单点。")
+        }
+        val screenPoints = ArrayList<Pair<Int, Int>>(imagePoints.size)
+        for ((px, py) in imagePoints) {
+            val mapped = geometry.toScreen(px, py)
+                // l10n:keep agent screen result
+                ?: return ActionResult(false, "坐标 ($px, $py) 不在这张截图里（${geometry.width}×${geometry.height}）。")
+            screenPoints.add(mapped)
+        }
+        val point = screenPoints.first()
         // l10n:keep agent screen result
         if (snap.ownApp && !lifted.ownApp) return ActionResult(false, "这是 XRK 自己的界面，不操作。")
         // l10n:keep agent screen result
@@ -576,7 +624,9 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         val originalScope = visual.scope(snap.id)
         // Taken before verifying: a window shown after it refuses the start even when the scope is unknown.
         val transitions = visual.transitions()
-        val ordinary = if (a.gesture == PhoneAction.CoordinateGesture.TAP) snap.visualEvidence?.target(point.first, point.second) else null
+        val ordinaryByPoint = if (a.gesture == PhoneAction.CoordinateGesture.TAP) {
+            screenPoints.map { (sx, sy) -> snap.visualEvidence?.target(sx, sy) }
+        } else listOf(null)
         val cap = capture()
         try {
             // l10n:keep agent screen result
@@ -591,9 +641,13 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
             }
             // The same shared classifier is re-run on the full fresh tree, including ACTION_CLICK,
             // ancestry and every overlapping branch. A grant cannot preserve an obsolete classification.
-            if (ordinary != null && (visual.scope(snap.id) !== originalScope ||
-                    visualEvidence(cap)?.target(point.first, point.second) != ordinary)) {
-                return ActionResult(false, "截图中的目标或可确认范围已变化，没有执行。请重新读屏。", toSnapshot(publish(cap, false))) // l10n:keep agent safety result
+            val freshEvidence = visualEvidence(cap)
+            for (i in screenPoints.indices) {
+                val ordinary = ordinaryByPoint[i] ?: continue
+                val (sx, sy) = screenPoints[i]
+                if (visual.scope(snap.id) !== originalScope || freshEvidence?.target(sx, sy) != ordinary) {
+                    return ActionResult(false, "截图中的目标或可确认范围已变化，没有执行。请重新读屏。", toSnapshot(publish(cap, false))) // l10n:keep agent safety result
+                }
             }
             val currentImage = captureImageObservation(cap)
             if (cancelled(gen)) throw InterruptedException()
@@ -603,7 +657,7 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
             beforeImage = currentImage
         } finally { cap.recycle() }
         if (cancelled(gen)) throw InterruptedException()
-        // A dispatched gesture consumes the coordinates even if its callback or verification fails.
+        // One screenshot → one consume for the whole multi-tap batch (not once per point).
         if (!visual.consume(snap.id)) return ActionResult(false, "本次截图已失效，没有执行。请重新读屏。") // l10n:keep agent result
         snap.image = null
         val before = clock.count
@@ -612,16 +666,37 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         val start: (() -> Boolean) -> Boolean = { send ->
             actuator.coordinateStart({ published() && abortGen == gen && visual.isCurrent(dispatchScope, transitions) }, admission, send)
         }
-        // l10n:keep agent screen result
-        val accepted = when (a.gesture) {
-            PhoneAction.CoordinateGesture.TAP -> actuator.tap(point.first, point.second, start = start)
-            PhoneAction.CoordinateGesture.LONG -> actuator.tap(point.first, point.second, true, start)
-            PhoneAction.CoordinateGesture.SWIPE -> actuator.swipe(point.first, point.second, end!!.first, end.second, a.durationMs, start)
+        when (a.gesture) {
+            PhoneAction.CoordinateGesture.LONG -> {
+                val accepted = actuator.tap(point.first, point.second, true, start)
+                if (!accepted) return ActionResult(false, "系统未确认手势完成；可能已产生部分效果，请先读屏，不要直接重试。", if (cancelled(gen)) null else observeQuiet())
+                // l10n:keep agent screen result
+                return after(before, snap, gen, "已提交长按截图上的 (${a.x}, ${a.y})。", previousImage = beforeImage)
+            }
+            PhoneAction.CoordinateGesture.SWIPE -> {
+                val accepted = actuator.swipe(point.first, point.second, end!!.first, end.second, a.durationMs, start)
+                if (!accepted) return ActionResult(false, "系统未确认手势完成；可能已产生部分效果，请先读屏，不要直接重试。", if (cancelled(gen)) null else observeQuiet())
+                // l10n:keep agent screen result
+                return after(before, snap, gen, "已提交滑动截图上的 (${a.x}, ${a.y})。", previousImage = beforeImage)
+            }
+            PhoneAction.CoordinateGesture.TAP -> {
+                for ((index, sp) in screenPoints.withIndex()) {
+                    if (cancelled(gen)) throw InterruptedException()
+                    val accepted = actuator.tap(sp.first, sp.second, start = start)
+                    if (!accepted) {
+                        val done = if (index == 0) "" else "已点前 ${index} 处；"
+                        // l10n:keep agent screen result
+                        return ActionResult(false, "${done}系统未确认手势完成；可能已产生部分效果，请先读屏，不要直接重试。", if (cancelled(gen)) null else observeQuiet())
+                    }
+                    if (index < screenPoints.lastIndex) clock.pause(140) { cancelled(gen) }
+                }
+                val coords = imagePoints.joinToString("、") { "(${it.first}, ${it.second})" }
+                // l10n:keep agent screen result
+                val message = if (imagePoints.size == 1) "已提交点击截图上的 (${a.x}, ${a.y})。"
+                else "已提交连点截图上 ${imagePoints.size} 处：$coords。"
+                return after(before, snap, gen, message, previousImage = beforeImage)
+            }
         }
-        if (!accepted) return ActionResult(false, "系统未确认手势完成；可能已产生部分效果，请先读屏，不要直接重试。", if (cancelled(gen)) null else observeQuiet())
-        // l10n:keep agent screen result
-        val verb = when (a.gesture) { PhoneAction.CoordinateGesture.TAP -> "点击"; PhoneAction.CoordinateGesture.LONG -> "长按"; PhoneAction.CoordinateGesture.SWIPE -> "滑动" }
-        return after(before, snap, gen, "已提交${verb}截图上的 (${a.x}, ${a.y})。", previousImage = beforeImage)
     }
 
     /** Waits for the UI to settle, reads the new screen (`+` marks) and says whether anything changed. */

@@ -79,13 +79,27 @@ class PhoneVisualPermissionTest {
             assertEquals(2, f.asks.size); assertEquals(2, f.actions)
         }
     }
-    @Test fun ordinaryAlwaysDoesNotGrantVisualAndAllowOnceNeverPersistsIt() {
+    @Test fun alwaysSkipsFirstVisualAskForRecognizedScreenshotTaps() {
         Fixture().use { f ->
             f.policy = PhonePolicies(confirmMode = ConfirmMode.ALWAYS)
-            f.decision = { Decision.ALLOW_ONCE }
+            f.decision = { error("ALWAYS must not ask for recognized visual taps") }
             repeat(2) { f.read(); assertFalse(f.tap().isError) }
-            assertEquals(2, f.asks.size); assertTrue(f.asks.all { it.visualScope != null })
+            assertEquals(0, f.asks.size)
+            assertEquals(2, f.actions)
             assertFalse(f.tasks.isApproved("example.app")); assertFalse(f.tasks.isWaived)
+        }
+    }
+
+    @Test fun allowOnceNeverPersistsVisualGrantUnderAsk() {
+        Fixture().use { f ->
+            f.policy = PhonePolicies(confirmMode = ConfirmMode.ASK)
+            f.decision = { Decision.ALLOW_ONCE }
+            // First ask is first-in-app; second is visual — both answered as once.
+            f.read(); assertFalse(f.tap().isError)
+            f.read(); assertFalse(f.tap().isError)
+            assertTrue(f.asks.size >= 3)
+            assertTrue(f.asks.any { it.visualScope != null })
+            assertFalse(f.tasks.hasVisualGrant(f.tasks.activeOwner()!!, f.scope!!))
         }
     }
     @Test fun unknownEveryWriteAndLongTapNeverOfferOrUseVisualGrant() {
@@ -115,17 +129,21 @@ class PhoneVisualPermissionTest {
             assertTrue(f.tap().isError); assertEquals(0, f.actions)
         }
         Fixture().use { f ->
-            f.policy = PhonePolicies(confirmMode = ConfirmMode.ALWAYS); f.read()
+            // ASK still asks for visual; stopping mid-ask must not authorize.
+            f.policy = PhonePolicies(confirmMode = ConfirmMode.ASK); f.read()
             f.onAsk = { f.tasks.stop("stop"); f.tasks.clearStop(); f.tasks.begin() }
             assertTrue(f.tap().isError); assertEquals(0, f.actions)
         }
     }
     @Test fun ordinaryAllowAppCannotAnswerVisualQuestion() {
         Fixture().use { f ->
-            f.policy = PhonePolicies(confirmMode = ConfirmMode.ALWAYS)
+            // Under ASK, first-in-app + visual are separate; ALLOW_APP must not
+            // satisfy the visual question (ALWAYS skips visual entirely).
+            f.policy = PhonePolicies(confirmMode = ConfirmMode.ASK)
             f.decision = { Decision.ALLOW_APP_FOR_TASK }; f.read()
             assertTrue(f.tap().isError); assertEquals(0, f.actions)
-            assertFalse(f.tasks.isApproved("example.app"))
+            assertTrue(f.tasks.isApproved("example.app"))
+            assertFalse(f.tasks.hasVisualGrant(f.tasks.activeOwner()!!, f.scope!!))
         }
     }
     @Test fun policyChangedDuringOrdinaryConfirmationCannotOfferVisualPermission() {

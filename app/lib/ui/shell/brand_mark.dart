@@ -5,14 +5,14 @@ import '../../state/app_info.dart';
 import '../theme/theme.dart';
 import 'brand_glyph.g.dart';
 
-/// The XRK mark: side petals plus the amber crown petal.
+/// The XRK mark: Plan A petals + amber crown + seasonal Santa hat.
 ///
 /// Vector paths in `brand_glyph.g.dart` (from `tool/make_brand_mark.py`), matching
-/// `apps/web` BrandMark / `logo-mark.svg` and the Android launcher vectors
-/// (`ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`).
+/// `apps/web` BrandMark / `brand/master/logo-mark.svg` and the Android adaptive
+/// mipmap foregrounds (`ic_launcher_foreground.png`).
 ///
-/// - By default the colour glyph: cream petals + amber crown (same on light/dark).
-/// - [color]: one flat tint (footer, white on a dark plate).
+/// - By default the colour glyph: cream petals + amber crown + hat (same on light/dark).
+/// - [color]: one flat tint (footer, white on a dark plate) — hat included.
 /// - [tile]: the launcher tile — glyph on the icon's dark rounded square.
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 28, this.color, this.tile = false});
@@ -105,6 +105,7 @@ class _BrandPainter extends CustomPainter {
         canvas
           ..drawPath(BrandGlyph.petals, paint)
           ..drawPath(BrandGlyph.crown, paint);
+        _hatMono(canvas, paint);
       } else {
         _colour(canvas);
       }
@@ -116,6 +117,29 @@ class _BrandPainter extends CustomPainter {
     canvas
       ..drawPath(BrandGlyph.petals, Paint()..color = BrandGlyph.petalsLight)
       ..drawPath(BrandGlyph.crown, Paint()..color = BrandGlyph.crownAccent);
+    _hatColour(canvas);
+  }
+
+  static void _hatColour(Canvas canvas) {
+    canvas
+      ..drawPath(BrandGlyph.hatShadow, Paint()..color = BrandGlyph.petalsLight.withValues(alpha: 0.14))
+      ..drawPath(BrandGlyph.hatRed, Paint()..color = BrandGlyph.hatRedFill)
+      ..drawPath(BrandGlyph.hatDeep, Paint()..color = BrandGlyph.hatDeepFill)
+      ..drawPath(BrandGlyph.hatHi, Paint()..color = BrandGlyph.hatHiFill.withValues(alpha: 0.52))
+      ..drawPath(BrandGlyph.hatFur, Paint()..color = BrandGlyph.hatFurFill)
+      ..drawPath(BrandGlyph.hatFurShade, Paint()..color = BrandGlyph.hatFurShadeFill)
+      ..drawPath(BrandGlyph.hatPom, Paint()..color = BrandGlyph.hatFurFill);
+  }
+
+  static void _hatMono(Canvas canvas, Paint paint) {
+    canvas
+      ..drawPath(BrandGlyph.hatShadow, paint)
+      ..drawPath(BrandGlyph.hatRed, paint)
+      ..drawPath(BrandGlyph.hatDeep, paint)
+      ..drawPath(BrandGlyph.hatHi, paint)
+      ..drawPath(BrandGlyph.hatFur, paint)
+      ..drawPath(BrandGlyph.hatFurShade, paint)
+      ..drawPath(BrandGlyph.hatPom, paint);
   }
 
   @override

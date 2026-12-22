@@ -73,7 +73,17 @@ data class TargetInfo(
 sealed interface PhoneAction {
     val screenId: String
 
-    data class Tap(override val screenId: String, val elementId: Int, val long: Boolean = false) : PhoneAction
+    /**
+     * [extraIds]: more element taps in one call (checkbox / 多选题). TAP only — not with [long].
+     */
+    data class Tap(
+        override val screenId: String,
+        val elementId: Int,
+        val long: Boolean = false,
+        val extraIds: List<Int> = emptyList(),
+    ) : PhoneAction {
+        fun allIds(): List<Int> = listOf(elementId) + extraIds
+    }
 
     data class Type(
         override val screenId: String,
@@ -87,10 +97,28 @@ sealed interface PhoneAction {
 
     data class Key(override val screenId: String, val key: GlobalKey) : PhoneAction
 
-    /** Flash only: a point on a numbered screenshot ([screenId] is the observation it came from). Unknown targets and long/swipe remain individually confirmed. */
-    data class TapXY(override val screenId: String, val x: Int, val y: Int,
+    /**
+     * Points on a numbered screenshot ([screenId] = that observation).
+     * [extraPoints] (TAP only): more taps in the same call — multi-select / 多选题一次点完.
+     * Unknown targets and long/swipe stay individually confirmed; a batch is one safety ask.
+     */
+    data class TapXY(
+        override val screenId: String,
+        val x: Int,
+        val y: Int,
         val gesture: CoordinateGesture = CoordinateGesture.TAP,
-        val x2: Int? = null, val y2: Int? = null, val durationMs: Long = 400) : PhoneAction
+        val x2: Int? = null,
+        val y2: Int? = null,
+        val durationMs: Long = 400,
+        val extraPoints: List<Pair<Int, Int>> = emptyList(),
+    ) : PhoneAction {
+        /** First point then [extraPoints]; size 1..[MAX_BATCH_POINTS]. */
+        fun allPoints(): List<Pair<Int, Int>> = listOf(x to y) + extraPoints
+
+        companion object {
+            const val MAX_BATCH_POINTS = 8
+        }
+    }
 
     enum class CoordinateGesture { TAP, LONG, SWIPE }
 
@@ -193,7 +221,10 @@ data class ConfirmRequest(
     val visualScope: VisualScope? = null,
 )
 
-/** Ordinary task waivers do not authorize independent visual scopes or bypass hard rules. */
+/**
+ * Ordinary TASK / APP waivers do not fill the visual-scope grant (except [ConfirmMode.ALWAYS],
+ * which skips the first-visual ask entirely). Hard rules are never bypassed by any Decision.
+ */
 enum class Decision { ALLOW_ONCE, ALLOW_APP_FOR_TASK, ALLOW_ALL_FOR_TASK, ALLOW_VISUAL_FOR_TASK, DENY, STOP, UNAVAILABLE }
 
 enum class HandoffResult { CONTINUE, STOP, TIMEOUT }

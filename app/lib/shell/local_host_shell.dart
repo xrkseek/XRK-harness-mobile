@@ -172,6 +172,10 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
     _launcherEntries = ref.read(launcherBridgeProvider).entries.listen((entry) {
       unawaited(_onLauncherEntry(entry));
     });
+    // Keep the launcher long-press list current (up to three recent chats).
+    ref.listenManual(recentShortcutsProvider, (_, recents) {
+      if (recents != null) unawaited(ref.read(launcherBridgeProvider).setRecent(recents));
+    }, fireImmediately: true);
     // Phone → native PhoneControlScreen. Other sections → native Settings hub.
     // Host Web settings stay reachable from the ball menu.
     ref.read(hostSettingsOpenerProvider.notifier).bind(({String sectionId = 'general'}) {
@@ -273,6 +277,18 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
     } catch (_) {}
   }
 
+  /// Long-press 「新对话」 / QS tile: click the page's 新会话 control.
+  Future<void> _openNewWebSession() async {
+    final controller = _controller;
+    if (controller == null || !_pageReady) return;
+    if (mounted) {
+      Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+    }
+    try {
+      await controller.runJavaScript(const DshWebTarget(newSession: true).openScript);
+    } catch (_) {}
+  }
+
   Future<void> _onLauncherEntry(LauncherEntry entry) async {
     switch (entry) {
       case OpenChatEntry(:final host, :final sessionId):
@@ -293,10 +309,42 @@ class _LocalHostShellState extends ConsumerState<LocalHostShell> {
         ref.read(currentSessionProvider.notifier).select(sessionId);
         await _openWebSession(sessionId);
       case NewChatEntry(:final text, :final voice):
-        await _composeIntoWeb(ComposeRequest(text: text.trim(), voice: voice));
+        // Empty new-chat used to no-op in _composeIntoWeb (no text/files).
+        // Always open a fresh session first; then fill text / tap the mic when asked.
+        await _openNewWebSession();
+        final trimmed = text.trim();
+        if (trimmed.isNotEmpty) {
+          await _composeIntoWeb(ComposeRequest(text: trimmed));
+        }
+        if (voice) await _tryClickComposerMic();
       case ScreenshotEntry():
         break;
     }
+  }
+
+  /// Best-effort: press the Host composer dictation seat after a new session mounts.
+  Future<void> _tryClickComposerMic() async {
+    final controller = _controller;
+    if (controller == null || !_pageReady) return;
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    try {
+      await controller.runJavaScript(r'''
+(function () {
+  var sel = [
+    'button[aria-label="语音输入"]',
+    'button[aria-label="Dictate"]',
+    'button[aria-label="Dictation"]',
+    'button[aria-label="Voice input"]',
+    'button[class*="_voice_"]',
+    'button[class*="voice"]'
+  ];
+  for (var i = 0; i < sel.length; i++) {
+    var btn = document.querySelector(sel[i]);
+    if (btn && !btn.disabled) { btn.click(); return; }
+  }
+})();
+''');
+    } catch (_) {}
   }
 
   @override

@@ -2,8 +2,12 @@ package com.xrkseek.harness.notify
 
 import com.xrkseek.harness.i18n.AppStrings
 import com.xrkseek.harness.R
+import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -16,9 +20,9 @@ import io.flutter.plugin.common.PluginRegistry
 
 /**
  * Flutter bridge for chat notifications: MethodChannel `xrk/notify` (status / show / cancel /
- * openSettings / actionResult, and the live activity's live / liveStatus / openLiveSettings),
- * EventChannel `xrk/notify/taps` (a notification was tapped) and `xrk/notify/actions` (an
- * approval button was tapped).
+ * openSettings / requestPermission / actionResult, and the live activity's live / liveStatus /
+ * openLiveSettings), EventChannel `xrk/notify/taps` (a notification was tapped) and
+ * `xrk/notify/actions` (an approval button was tapped).
  *
  * Taps reach us as MainActivity's launch intent (cold start) or through onNewIntent (the activity
  * is singleTop). A tap that arrives before Dart listens is held and delivered on listen.
@@ -28,7 +32,8 @@ class NotifyPlugin :
     ActivityAware,
     MethodChannel.MethodCallHandler,
     EventChannel.StreamHandler,
-    PluginRegistry.NewIntentListener {
+    PluginRegistry.NewIntentListener,
+    PluginRegistry.RequestPermissionsResultListener {
 
     private lateinit var appContext: Context
     private lateinit var notifier: ChatNotifier
@@ -39,6 +44,7 @@ class NotifyPlugin :
     private var activity: ActivityPluginBinding? = null
     private var sink: EventChannel.EventSink? = null
     private var pendingTap: Map<String, Any?>? = null
+    private var pendingPermission: MethodChannel.Result? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         instance = this
@@ -70,6 +76,7 @@ class NotifyPlugin :
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding
         binding.addOnNewIntentListener(this)
+        binding.addRequestPermissionsResultListener(this)
         notifier.takeTap(binding.activity.intent)?.let(::deliver)
     }
 
@@ -79,7 +86,10 @@ class NotifyPlugin :
 
     override fun onDetachedFromActivity() {
         activity?.removeOnNewIntentListener(this)
+        activity?.removeRequestPermissionsResultListener(this)
         activity = null
+        pendingPermission?.success("denied")
+        pendingPermission = null
     }
 
     override fun onNewIntent(intent: Intent): Boolean {
@@ -144,6 +154,8 @@ class NotifyPlugin :
                 result.success(null)
             }
             "openSettings" -> result.success(openSettings(call.argument<String>("channel")))
+            // Android 13+: runtime POST_NOTIFICATIONS. Settings → 通知 master switch asks this.
+            "requestPermission" -> requestPermission(result)
             "live" -> {
                 LiveActivity.update(
                     appContext,
@@ -173,6 +185,46 @@ class NotifyPlugin :
     private fun openLiveSettings(): Boolean =
         start(listOf(LiveActivity.settingsIntent(appContext), notifier.settingsIntent(null), notifier.detailsIntent()))
 
+    private fun hasPostPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Returns `granted` / `denied` / `blocked` (same vocabulary as VoicePlugin mic grant).
+     * Pre-33 there is no runtime dialog — [ChatNotifier.status] still reflects the app switch.
+     */
+    private fun requestPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return result.success(if (notifier.status()["enabled"] == true) "granted" else "blocked")
+        }
+        if (hasPostPermission()) return result.success("granted")
+        val host = activity?.activity ?: return result.success("denied")
+        if (pendingPermission != null) return result.error("busy", "a permission request is open", null)
+        pendingPermission = result
+        host.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ): Boolean {
+        if (requestCode != REQUEST_CODE) return false
+        val pending = pendingPermission ?: return true
+        pendingPermission = null
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        val host: Activity? = activity?.activity
+        pending.success(
+            when {
+                granted -> "granted"
+                host != null && !host.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ->
+                    "blocked"
+                else -> "denied"
+            },
+        )
+        return true
+    }
+
     private fun start(intents: List<Intent>): Boolean {
         val host = activity?.activity
         for (intent in intents) {
@@ -200,6 +252,8 @@ class NotifyPlugin :
     }
 
     companion object {
+        private const val REQUEST_CODE = 0x4e4f // 'NO' — notify permission
+
         @Volatile private var instance: NotifyPlugin? = null
 
         /** Sends a tapped approval button to Flutter; false when nothing listens (no engine yet). */

@@ -91,7 +91,12 @@ enum class ConfirmMode(val wire: String) {
     /** 本任务免确认: the first question of a task offers to waive the rest of that task. */
     TASK("task"),
 
-    /** Ordinary confirmation waiver; hard rules and independent visual gates still apply. */
+    /**
+     * 始终免确认: skip ordinary asks **and** the first-visual / screenshot-tap grant.
+     * Hard rules still apply (deny list, system pages, secrets, own app unless unlocked).
+     * Unknown coordinates, long-press/swipe on a shot, and every-write / sensitive hits
+     * still confirm one-by-one (`forceOnce` / non-eligible visual).
+     */
     ALWAYS("always");
 
     /** Higher = asks more often (ALWAYS < TASK < ASK). */
@@ -296,14 +301,22 @@ class SafetyGate(
             visual.scope.packageName !in policy.confirmEveryWritePackages
     }
 
-    /** Second, independent question; ordinary App/TASK choices never enter this grant slot. */
+    /**
+     * Screenshot-coordinate taps need an explicit visual-scope grant under ASK/TASK.
+     * Ordinary App / TASK choices never fill this slot. [ConfirmMode.ALWAYS] skips it
+     * (same product promise as ordinary waiver); unknown / sensitive / every-write still
+     * confirm via [checkWrite].
+     */
     fun checkVisual(action: PhoneAction.TapXY, visual: VisualTarget, owner: PhoneTasks.Owner): Verdict {
         val t = visual.target
+        val p = policies()
         val ordinary = checkWrite(WriteKind.TAP_XY, t, t.packageName, t.appLabel,
             coordinate = action, point = action.x to action.y, screen = visual.scope.screen, visual = visual)
         if (ordinary is Verdict.Refuse) return ordinary
         if (ordinary is Verdict.Confirm && ordinary.reason == "tap_xy") return ordinary
         if (tasks.hasVisualGrant(owner, visual.scope)) return Verdict.Allow
+        // Align with Settings copy: 始终免确认 = no asks for recognized screenshot taps.
+        if (waived(p)) return Verdict.Allow
         val app = labelOf(visual.scope.packageName, t.appLabel)
         val sentence = if (visual.scope.screen == PhoneScreen.MAIN)
             uiText.get("phone_confirm_visual_main", "允许本任务在「%1\$s」当前窗口内，对明确识别的普通目标使用截图点击？未知或敏感目标仍逐次确认。", app) // l10n:keep test default

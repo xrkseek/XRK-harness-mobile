@@ -275,11 +275,25 @@ class _IconPainter extends CustomPainter {
         final paint = Paint()..color = art.mono!;
         canvas
           ..drawPath(BrandGlyph.petals, paint)
-          ..drawPath(BrandGlyph.crown, paint);
+          ..drawPath(BrandGlyph.crown, paint)
+          ..drawPath(BrandGlyph.hatShadow, paint)
+          ..drawPath(BrandGlyph.hatRed, paint)
+          ..drawPath(BrandGlyph.hatDeep, paint)
+          ..drawPath(BrandGlyph.hatHi, paint)
+          ..drawPath(BrandGlyph.hatFur, paint)
+          ..drawPath(BrandGlyph.hatFurShade, paint)
+          ..drawPath(BrandGlyph.hatPom, paint);
       case AppIconGlyph.glassDark || AppIconGlyph.glassLight:
         canvas
           ..drawPath(BrandGlyph.petals, Paint()..color = BrandGlyph.petalsLight)
-          ..drawPath(BrandGlyph.crown, Paint()..color = BrandGlyph.crownAccent);
+          ..drawPath(BrandGlyph.crown, Paint()..color = BrandGlyph.crownAccent)
+          ..drawPath(BrandGlyph.hatShadow, Paint()..color = BrandGlyph.petalsLight.withValues(alpha: 0.14))
+          ..drawPath(BrandGlyph.hatRed, Paint()..color = BrandGlyph.hatRedFill)
+          ..drawPath(BrandGlyph.hatDeep, Paint()..color = BrandGlyph.hatDeepFill)
+          ..drawPath(BrandGlyph.hatHi, Paint()..color = BrandGlyph.hatHiFill.withValues(alpha: 0.52))
+          ..drawPath(BrandGlyph.hatFur, Paint()..color = BrandGlyph.hatFurFill)
+          ..drawPath(BrandGlyph.hatFurShade, Paint()..color = BrandGlyph.hatFurShadeFill)
+          ..drawPath(BrandGlyph.hatPom, Paint()..color = BrandGlyph.hatFurFill);
     }
     canvas.restore();
     canvas

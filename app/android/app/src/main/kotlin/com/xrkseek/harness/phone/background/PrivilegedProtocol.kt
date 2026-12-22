@@ -122,6 +122,8 @@ object Proto {
     const val Y = "y"
     const val X2 = "x2"
     const val Y2 = "y2"
+    /** Extra tap points after X/Y: IntArray [x2,y2,x3,y3,…] (tap only; max 7 extras). */
+    const val COORDINATE_POINTS = "coordinatePoints"
     const val DURATION_MS = "durationMs"
     const val OP_TAP = "tap"
     const val OP_SCROLL = "scroll"

@@ -3892,7 +3892,7 @@ class L10nEn extends L10n {
   String get chatChartClosed => 'Chart closed';
 
   @override
-  String get chatVoiceMicrophoneFailed => 'Couldn’t open microphone';
+  String get chatVoiceMicrophoneFailed => 'Could not open microphone — another app may be using it';
 
   @override
   String get chatVoicePermissionOff => 'Microphone access is off';
@@ -9773,7 +9773,7 @@ class L10nEn extends L10n {
   String get phoneConfirmTaskHint => 'Takes effect now: asks once per task';
 
   @override
-  String get phoneConfirmAlwaysHint => 'Takes effect now: acts without asking';
+  String get phoneConfirmAlwaysHint => 'Takes effect now: ordinary taps and recognized screenshot taps skip asks';
 
   @override
   String get phoneConfirmTitle => 'Confirmation';
@@ -9782,7 +9782,8 @@ class L10nEn extends L10n {
   String get phoneConfirmAlwaysTitle => 'Always skip confirmation?';
 
   @override
-  String get phoneConfirmAlwaysBody => 'Opening apps, tapping, sending and deleting will happen without asking you.';
+  String get phoneConfirmAlwaysBody =>
+      'Opening apps, tapping, sending, deleting, and recognized screenshot taps go without asking; unknown coordinates, sensitive controls, and every-step apps still ask.';
 
   @override
   String get phoneConfirmSaveFailed => 'Couldn’t change. Try again later.';
@@ -19945,7 +19946,7 @@ class L10nEn extends L10n {
   String get voiceErrorNoMatch => 'Didn’t catch that. Try again.';
 
   @override
-  String get voiceErrorBusy => 'The system speech service is busy. Try again later.';
+  String get voiceErrorBusy => 'Mic or speech is busy — close the other app using the microphone, then try again.';
 
   @override
   String get voiceErrorPermission => 'Voice input needs microphone access';

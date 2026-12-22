@@ -257,6 +257,7 @@ class BackgroundDisplay internal constructor(
         }
         when (action) {
             is PhoneAction.Tap -> {
+                if (action.extraIds.isNotEmpty()) return performMultiTap(action, target, allowed)
                 request.putString(Proto.OP, Proto.OP_TAP)
                 request.putBoolean(Proto.LOCAL_VISUAL, true)
                 request.putInt(Proto.ELEMENT, action.elementId)
@@ -311,15 +312,55 @@ class BackgroundDisplay internal constructor(
 
     private class NotAdmitted : RuntimeException()
 
+    /** Element multi-select: sequential taps, one final read (same screen expected). */
+    private fun performMultiTap(action: PhoneAction.Tap, target: PhoneAppIdentity, allowed: () -> Boolean): ActionResult {
+        // l10n:keep agent screen protocol
+        if (action.long) return ActionResult(false, "批量点按不支持长按。")
+        val ids = action.allIds()
+        var last: ActionResult? = null
+        for ((index, eid) in ids.withIndex()) {
+            if (!allowed()) return ActionResult(false, PhoneTasks.STOPPED_MESSAGE)
+            val step = PhoneAction.Tap(action.screenId, eid, false)
+            val request = Bundle().apply {
+                putString(Proto.OP, Proto.OP_TAP)
+                putBoolean(Proto.LOCAL_VISUAL, true)
+                putString(Proto.OWNER, ownerToken)
+                putTarget(this, target)
+                putInt(Proto.ELEMENT, eid)
+                putBoolean(Proto.LONG, false)
+                fingerprint(eid, this)
+            }
+            val response = try {
+                dispatch(allowed) { OwnerScopeProtocol.execute(channel(), ownerToken, request, it) }
+            } catch (error: Exception) { clearSnapshot(); throw error }
+                ?: return ActionResult(false, PhoneTasks.STOPPED_MESSAGE)
+            last = toResult(response, "已在后台屏执行", textAction = false)
+            if (!last.ok) {
+                // l10n:keep agent screen protocol
+                val prefix = if (index == 0) "" else "已点前 ${index} 个；"
+                return ActionResult(false, prefix + last.message, last.screen, staleSnapshot = last.staleSnapshot)
+            }
+        }
+        // l10n:keep agent screen protocol
+        return ActionResult(true, "已在后台屏连点 ${ids.size} 处", last?.screen)
+    }
+
     private fun performCoordinates(action: PhoneAction.TapXY, target: PhoneAppIdentity, allowed: () -> Boolean): ActionResult {
         // l10n:keep agent coordinate protocol
         if (!coordinateSupported) return ActionResult(false, "当前后台通道不支持截图坐标，请更新并重新连接；未执行，也不会转到主屏。")
         if (!allowed()) return ActionResult(false, PhoneTasks.STOPPED_MESSAGE)
+        // l10n:keep agent coordinate protocol
+        if (action.extraPoints.isNotEmpty() && action.gesture != PhoneAction.CoordinateGesture.TAP) {
+            return ActionResult(false, "多点坐标只支持 tap；long / swipe 请用单点。")
+        }
         val image = coordinateImage.take(action.screenId)
             // l10n:keep agent coordinate protocol
             ?: return ActionResult(false, "没有本任务最近一次已返回图片的后台坐标凭据。请显式 screen(image:true, background:true) 后核对；仍无凭据请用元素操作或交给用户，不要盲点。")
         val gesture = action.gesture.name.lowercase()
-        val points = BackgroundCoordinateRequest(image.nonce, gesture, action.x, action.y, action.x2, action.y2, action.durationMs.toInt())
+        val points = BackgroundCoordinateRequest(
+            image.nonce, gesture, action.x, action.y, action.x2, action.y2, action.durationMs.toInt(),
+            extraPoints = action.extraPoints,
+        )
         // l10n:keep agent coordinate protocol
         if (!points.fits(image.width, image.height)) return ActionResult(false, "坐标超出原截图范围；未执行，请重新读屏。")
         val request = Bundle().apply {
@@ -330,6 +371,13 @@ class BackgroundDisplay internal constructor(
             putString(Proto.COORDINATE_OBSERVATION, image.nonce)
             putString(Proto.GESTURE, gesture)
             putInt(Proto.X, action.x); putInt(Proto.Y, action.y)
+            if (action.extraPoints.isNotEmpty()) {
+                val flat = IntArray(action.extraPoints.size * 2)
+                action.extraPoints.forEachIndexed { i, (px, py) ->
+                    flat[i * 2] = px; flat[i * 2 + 1] = py
+                }
+                putIntArray(Proto.COORDINATE_POINTS, flat)
+            }
             if (action.gesture == PhoneAction.CoordinateGesture.SWIPE) {
                 putInt(Proto.X2, checkNotNull(action.x2)); putInt(Proto.Y2, checkNotNull(action.y2))
                 putInt(Proto.DURATION_MS, action.durationMs.toInt())

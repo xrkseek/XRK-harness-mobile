@@ -6815,7 +6815,7 @@ abstract class L10n {
   /// No description provided for @chatVoiceMicrophoneFailed.
   ///
   /// In zh, this message translates to:
-  /// **'没能打开麦克风'**
+  /// **'没能打开麦克风——可能被其他应用占用'**
   String get chatVoiceMicrophoneFailed;
 
   /// No description provided for @chatVoicePermissionOff.
@@ -17147,7 +17147,7 @@ abstract class L10n {
   /// No description provided for @phoneConfirmAlwaysHint.
   ///
   /// In zh, this message translates to:
-  /// **'立即生效：从不询问，直接操作'**
+  /// **'立即生效：普通点按与已识别截图点击不再问'**
   String get phoneConfirmAlwaysHint;
 
   /// No description provided for @phoneConfirmTitle.
@@ -17165,7 +17165,7 @@ abstract class L10n {
   /// No description provided for @phoneConfirmAlwaysBody.
   ///
   /// In zh, this message translates to:
-  /// **'打开 App、点按、发送、删除都直接做，不再问你。'**
+  /// **'打开 App、点按、发送、删除、已识别的截图点击都直接做；未知坐标、敏感按钮、「每一步都确认」的 App 仍会逐次问你。'**
   String get phoneConfirmAlwaysBody;
 
   /// No description provided for @phoneConfirmSaveFailed.
@@ -34097,7 +34097,7 @@ abstract class L10n {
   /// No description provided for @voiceErrorBusy.
   ///
   /// In zh, this message translates to:
-  /// **'系统识别正忙，请稍后再试'**
+  /// **'麦克风或识别正忙——请关掉占用麦克风的应用后再试'**
   String get voiceErrorBusy;
 
   /// No description provided for @voiceErrorPermission.

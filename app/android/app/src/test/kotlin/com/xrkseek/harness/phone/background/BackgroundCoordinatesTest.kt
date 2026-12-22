@@ -32,6 +32,19 @@ class BackgroundCoordinatesTest {
         assertNull(parse(request().apply { put(Proto.COORDINATE_OBSERVATION, "") }))
     }
 
+    @Test fun tapBatchPointsParseOnceAndRejectDuplicatesOrWrongGesture() {
+        val ok = request().apply { put(Proto.COORDINATE_POINTS, intArrayOf(10, 11, 20, 21)) }
+        val parsed = parse(ok)!!
+        assertEquals(listOf(0 to 47, 10 to 11, 20 to 21), parsed.allPoints())
+        assertTrue(parsed.fits(48, 48))
+        assertNull(parse(request("long").apply { put(Proto.COORDINATE_POINTS, intArrayOf(1, 2)) }))
+        assertNull(parse(request().apply { put(Proto.COORDINATE_POINTS, intArrayOf(0, 47)) })) // duplicates first
+        assertNull(parse(request().apply { put(Proto.COORDINATE_POINTS, intArrayOf(1, 2, 1, 2)) }))
+        assertNull(parse(request().apply { put(Proto.COORDINATE_POINTS, intArrayOf(1)) })) // odd length
+        assertNull(parse(request().apply { put(Proto.COORDINATE_POINTS, IntArray(16) { it }) })) // >7 extras
+        assertFalse(parse(request().apply { put(Proto.COORDINATE_POINTS, intArrayOf(48, 0)) })!!.fits(48, 48))
+    }
+
     @Test fun swipeHasBoundedDurationAndEveryEndpointMustFitTheOriginalImage() {
         val fields = request("swipe").apply { put(Proto.X2, 47); put(Proto.Y2, 0) }
         assertEquals(400, parse(fields)!!.durationMs)

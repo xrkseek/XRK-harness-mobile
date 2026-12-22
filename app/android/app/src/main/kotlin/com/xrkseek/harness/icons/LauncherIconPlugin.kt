@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -218,6 +219,104 @@ class LauncherIconPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             if (LauncherIcons.isOn(alias, stateOf(alias.className))) component(context, alias) else null
         } catch (_: Exception) {
             null
+        }
+
+        /**
+         * After an APK replace PackageManager can re-enable the manifest default
+         * ([LauncherIcons.ORIGINAL]) beside a previously ENABLED custom alias —
+         * two launcher icons until settled. Safe to call without Flutter attached.
+         */
+        fun settleAfterUpdate(context: Context) {
+            try {
+                applyPlan(
+                    context,
+                    LauncherIcons.settlePlan(stateReader(context), chosen(context), originalInUse(context)),
+                )
+            } catch (_: Exception) {
+                // Next engine attach settles again.
+            }
+        }
+
+        /**
+         * After an APK replace, PackageManager often resets aliases to the manifest
+         * defaults while a previously ENABLED custom icon stays on — two launcher
+         * entries until settle. The same replace also leaves a recents card rooted in
+         * the pre-update alias (frozen old UI); opening via the reset Mist entry then
+         * adds a second card. Call from [ACTION_MY_PACKAGE_REPLACED] without waiting
+         * for Flutter (the process was just replaced; no live task to protect).
+         */
+        fun repairAfterUpdate(context: Context) {
+            ShortcutsPlugin.worker.execute {
+                try {
+                    val app = context.applicationContext
+                    val stateOf = stateReader(app)
+                    applyPlan(app, LauncherIcons.settlePlan(stateOf, chosen(app), originalInUse = false))
+                    // Drop zombie shell cards so Recents does not keep the pre-update snapshot.
+                    pruneDuplicateShellTasks(app, keepTaskId = null)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        /**
+         * At most one MainActivity / launcher-alias task in Recents.
+         *
+         * After an APK replace the old process is gone but its recents card often stays
+         * (frozen thumbnail of the pre-update screen). Opening from a re-enabled default
+         * alias then creates a second task — two 「xrkh」 in the overview. Keeps [keepTaskId]
+         * when set (the activity just opened); otherwise prefers a live task, else clears
+         * every shell zombie so the next cold open stands alone.
+         *
+         * Skips the phone self-check affinity task (excludeFromRecents).
+         */
+        fun pruneDuplicateShellTasks(context: Context, keepTaskId: Int? = null) {
+            try {
+                val am = context.getSystemService(ActivityManager::class.java) ?: return
+                val shell = am.appTasks.filter { isShellTask(it.taskInfo) }
+                if (shell.isEmpty()) return
+                val keep = when {
+                    keepTaskId != null && shell.any { taskIdOf(it) == keepTaskId } -> keepTaskId
+                    else -> {
+                        val live = shell.filter { (it.taskInfo.numActivities) > 0 }
+                        when {
+                            live.isEmpty() -> null // all zombies → remove every shell card
+                            live.size == 1 -> taskIdOf(live[0])
+                            else -> live.maxByOrNull(::lastActiveOf)?.let(::taskIdOf)
+                        }
+                    }
+                }
+                for (task in shell) {
+                    if (keep == null || taskIdOf(task) != keep) {
+                        runCatching { task.finishAndRemoveTask() }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        private fun isShellTask(info: ActivityManager.RecentTaskInfo): Boolean {
+            val names = listOfNotNull(
+                info.baseIntent?.component?.className,
+                info.origActivity?.className,
+                info.baseActivity?.className,
+                info.topActivity?.className,
+            )
+            if (names.any { it == MainActivity::class.java.name }) return true
+            if (names.any { cls -> LauncherIcons.aliases.any { it.className == cls } }) return true
+            return false
+        }
+
+        @Suppress("DEPRECATION") // RecentTaskInfo.id pre-API 29; minSdk 26.
+        private fun taskIdOf(task: ActivityManager.AppTask): Int = task.taskInfo.id
+
+        /** Prefer newest live task when several shell cards remain after APK replace. */
+        private fun lastActiveOf(task: ActivityManager.AppTask): Long {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0L
+            // Some Flutter android.jar stubs omit RecentTaskInfo.lastActiveTime.
+            return runCatching {
+                val info = task.taskInfo
+                info.javaClass.getField("lastActiveTime").getLong(info)
+            }.getOrDefault(0L)
         }
 
         /** On [ShortcutsPlugin.worker]. Returns the icon now on the launcher. */
