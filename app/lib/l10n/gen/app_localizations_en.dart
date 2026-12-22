@@ -9773,7 +9773,7 @@ class L10nEn extends L10n {
   String get phoneConfirmTaskHint => 'Takes effect now: asks once per task';
 
   @override
-  String get phoneConfirmAlwaysHint => 'Takes effect now: ordinary taps and recognized screenshot taps skip asks';
+  String get phoneConfirmAlwaysHint => 'Takes effect now: ordinary taps and screenshot taps skip asks';
 
   @override
   String get phoneConfirmTitle => 'Confirmation';
@@ -9783,7 +9783,7 @@ class L10nEn extends L10n {
 
   @override
   String get phoneConfirmAlwaysBody =>
-      'Opening apps, tapping, sending, deleting, and recognized screenshot taps go without asking; unknown coordinates, sensitive controls, and every-step apps still ask.';
+      'Opening apps, tapping, sending, deleting, and screenshot taps go without asking; long-press/swipe on a shot, every-step apps, and hard limits (system pages, passwords) still block or ask.';
 
   @override
   String get phoneConfirmSaveFailed => 'Couldn’t change. Try again later.';

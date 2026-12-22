@@ -9285,7 +9285,7 @@ class L10nZh extends L10n {
   String get phoneConfirmTaskHint => '立即生效：每个任务只问一次';
 
   @override
-  String get phoneConfirmAlwaysHint => '立即生效：普通点按与已识别截图点击不再问';
+  String get phoneConfirmAlwaysHint => '立即生效：普通点按与截图点击不再问';
 
   @override
   String get phoneConfirmTitle => '确认方式';
@@ -9294,7 +9294,7 @@ class L10nZh extends L10n {
   String get phoneConfirmAlwaysTitle => '始终免确认？';
 
   @override
-  String get phoneConfirmAlwaysBody => '打开 App、点按、发送、删除、已识别的截图点击都直接做；未知坐标、敏感按钮、「每一步都确认」的 App 仍会逐次问你。';
+  String get phoneConfirmAlwaysBody => '打开 App、点按、发送、删除、截图点击都直接做；长按/滑动截图、「每一步都确认」的 App，以及系统页/密码等硬限制仍会拦住或逐次问你。';
 
   @override
   String get phoneConfirmSaveFailed => '没改成，稍后再试';

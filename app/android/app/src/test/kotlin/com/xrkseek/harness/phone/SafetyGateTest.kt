@@ -168,16 +168,65 @@ class SafetyGateTest {
                     assertFalse(verdict.request.offerTaskWaiver)
                 }
             }
-            assertTrue(gate.checkWrite(WriteKind.TAP_XY, null, "example.app", "Example",
-                point = 10 to 20, coordinate = PhoneAction.TapXY("s1", 10, 20)) is SafetyGate.Verdict.Confirm)
+            val plainTap = gate.checkWrite(WriteKind.TAP_XY, null, "example.app", "Example",
+                point = 10 to 20, coordinate = PhoneAction.TapXY("s1", 10, 20))
+            // ASK ignores task.waive(); ALWAYS / TASK+waive let plain unknown taps through.
+            if (mode == ConfirmMode.ASK) {
+                assertTrue(plainTap is SafetyGate.Verdict.Confirm)
+            } else {
+                assertSame(SafetyGate.Verdict.Allow, plainTap)
+            }
         }
+    }
+
+    @Test fun askWithoutWaiverStillConfirmsUnknownPlainTapXy() {
+        val gate = SafetyGate({ PhonePolicies(confirmMode = ConfirmMode.ASK) }, PhoneTasks().apply { begin() }, { null })
+        assertTrue(gate.checkWrite(WriteKind.TAP_XY, null, "example.app", "Example",
+            point = 10 to 20, coordinate = PhoneAction.TapXY("s1", 10, 20)) is SafetyGate.Verdict.Confirm)
+    }
+
+    @Test fun alwaysAllowsUnknownPlainTapXyWithoutAsking() {
+        val gate = SafetyGate({ PhonePolicies(confirmMode = ConfirmMode.ALWAYS) }, PhoneTasks().apply { begin() }, { null })
+        assertSame(
+            SafetyGate.Verdict.Allow,
+            gate.checkWrite(WriteKind.TAP_XY, null, "example.app", "Example",
+                point = 10 to 20, coordinate = PhoneAction.TapXY("s1", 10, 20)),
+        )
+        val long = PhoneAction.TapXY("s1", 10, 20, PhoneAction.CoordinateGesture.LONG, 30, 40, 400)
+        assertTrue(gate.checkWrite(WriteKind.TAP_XY, null, "example.app", "Example",
+            point = 10 to 20, coordinate = long) is SafetyGate.Verdict.Confirm)
+    }
+
+    @Test fun alwaysStillConfirmsEveryWritePackagesOnPlainTapXy() {
+        val gate = SafetyGate(
+            { PhonePolicies(confirmMode = ConfirmMode.ALWAYS, confirmEveryWritePackages = listOf("example.app")) },
+            PhoneTasks().apply { begin() },
+            { null },
+        )
+        val v = gate.checkWrite(WriteKind.TAP_XY, null, "example.app", "Example",
+            point = 10 to 20, coordinate = PhoneAction.TapXY("s1", 10, 20)) as SafetyGate.Verdict.Confirm
+        assertEquals("every-write", v.reason)
+    }
+
+    @Test fun alwaysStillRefusesDenyListAndSecrets() {
+        val gate = SafetyGate({ PhonePolicies(confirmMode = ConfirmMode.ALWAYS) }, PhoneTasks().apply { begin() }, { null })
+        assertEquals(
+            "deny-list",
+            (gate.checkWrite(WriteKind.TAP_XY, null, SafetyRules.DEFAULT_DENY.first(), "Bank",
+                point = 1 to 1, coordinate = PhoneAction.TapXY("s1", 1, 1)) as SafetyGate.Verdict.Refuse).rule,
+        )
+        val secret = TargetInfo("s1", 1, "密码", "密码", "example.app", null, isPassword = true, isSecretField = true, isEditable = true, viewId = null)
+        assertEquals(
+            "secret-field",
+            (gate.checkWrite(WriteKind.TAP, secret, "example.app", "Example") as SafetyGate.Verdict.Refuse).rule,
+        )
     }
 
     @Test fun backgroundCoordinatesAlwaysAskEvenAfterAppAndTaskApprovalInEveryMode() {
         for (mode in ConfirmMode.entries) {
             val tasks = PhoneTasks().apply { begin(); waive(); approve("example.app") }
             val gate = SafetyGate({ PhonePolicies(confirmMode = mode) }, tasks, { null })
-            for (gesture in PhoneAction.CoordinateGesture.entries) {
+            for (gesture in listOf(PhoneAction.CoordinateGesture.LONG, PhoneAction.CoordinateGesture.SWIPE)) {
                 val action = PhoneAction.TapXY("b1", 10, 20, gesture, 30, 40, 400)
                 repeat(2) {
                     val verdict = gate.checkWrite(WriteKind.TAP_XY, null, "example.app", "Example",
@@ -186,6 +235,13 @@ class SafetyGateTest {
                     assertFalse(verdict.request.firstInApp)
                     assertTrue(verdict.request.sentence.contains("本机文字识别未安装"))
                 }
+            }
+            val plain = gate.checkWrite(WriteKind.TAP_XY, null, "example.app", "Example",
+                point = 10 to 20, coordinate = PhoneAction.TapXY("b1", 10, 20), screen = PhoneScreen.BACKGROUND)
+            if (mode == ConfirmMode.ASK) {
+                assertTrue(plain is SafetyGate.Verdict.Confirm)
+            } else {
+                assertSame(SafetyGate.Verdict.Allow, plain)
             }
             assertTrue(gate.checkWrite(WriteKind.TAP_XY, null, SafetyRules.DEFAULT_DENY.first(), "Blocked",
                 coordinate = PhoneAction.TapXY("b1", 1, 1), screen = PhoneScreen.BACKGROUND) is SafetyGate.Verdict.Refuse)

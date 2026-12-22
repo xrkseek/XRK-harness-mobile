@@ -92,10 +92,10 @@ enum class ConfirmMode(val wire: String) {
     TASK("task"),
 
     /**
-     * 始终免确认: skip ordinary asks **and** the first-visual / screenshot-tap grant.
-     * Hard rules still apply (deny list, system pages, secrets, own app unless unlocked).
-     * Unknown coordinates, long-press/swipe on a shot, and every-write / sensitive hits
-     * still confirm one-by-one (`forceOnce` / non-eligible visual).
+     * 始终免确认: skip ordinary asks, first-visual grant, **and** plain unknown
+     * screenshot taps (models often tap where a11y has no node). Hard rules still
+     * apply (deny list, system pages, secrets, own app unless unlocked).
+     * Long-press / swipe on a shot still confirm one-by-one (`forceOnce`).
      */
     ALWAYS("always");
 
@@ -266,10 +266,17 @@ class SafetyGate(
             return Verdict.Refuse("密码 / 验证码 / 支付框不代填也不代点。请 handoff 让用户输入。", "secret-field")
         }
         // Everything above is a hard rule (or one the person lifted); everything below only asks.
-        val eligibleVisual = kind == WriteKind.TAP_XY && coordinate != null && eligibleCoordinate(coordinate, visual, p)
-        val forceOnce = kind == WriteKind.TAP_XY && !eligibleVisual
-        if (waived(p) && !forceOnce) return Verdict.Allow
+        //
+        // Product (始终免确认 / 本任务免确认):
+        // - Plain screenshot TAP (recognized or not) → do not interrupt (答题 / 点选项).
+        // - User 「每一步都确认」 list → still ask (custom).
+        // - Long-press / swipe on a shot → still ask (high impact).
+        // - Deny list / system / secrets → already refused above (not a confirm card).
         val everyWrite = pkg != null && pkg in p.confirmEveryWritePackages
+        val eligibleVisual = kind == WriteKind.TAP_XY && coordinate != null && eligibleCoordinate(coordinate, visual, p)
+        val nonTapGesture = coordinate != null && coordinate.gesture != PhoneAction.CoordinateGesture.TAP
+        val forceOnce = kind == WriteKind.TAP_XY && !eligibleVisual && (nonTapGesture || !waived(p))
+        if (waived(p) && !forceOnce && !everyWrite) return Verdict.Allow
         val firstInApp = !forceOnce && !everyWrite && (pkg == null || !tasks.isApproved(pkg))
         val word = if (kind == WriteKind.TAP || kind == WriteKind.LONG_TAP || kind == WriteKind.TAP_XY) SafetyRules.sensitiveWord(target?.label, target?.viewId) else null
         val actionApp = appLabel ?: pkg ?: uiText.get("phone_current_app", "当前应用") // l10n:keep test default
@@ -277,7 +284,7 @@ class SafetyGate(
             if (kind == WriteKind.TAP_XY && screen == PhoneScreen.BACKGROUND)
                 uiText.get("phone_confirm_background_coordinate", "。这是最近后台截图的位置；本机文字识别未安装，请核对目标。此确认卡不含原截图。") else "" // l10n:keep test default
         val reason = when {
-            kind == WriteKind.TAP_XY && !eligibleVisual -> "tap_xy"
+            kind == WriteKind.TAP_XY && !eligibleVisual && (nonTapGesture || !waived(p)) -> "tap_xy"
             kind == WriteKind.TYPE && submit -> "submit"
             word != null -> "sensitive:$word"
             everyWrite -> "every-write"
@@ -304,18 +311,19 @@ class SafetyGate(
     /**
      * Screenshot-coordinate taps need an explicit visual-scope grant under ASK/TASK.
      * Ordinary App / TASK choices never fill this slot. [ConfirmMode.ALWAYS] skips it
-     * (same product promise as ordinary waiver); unknown / sensitive / every-write still
-     * confirm via [checkWrite].
+     * and also allows plain unknown taps via [checkWrite] (long/swipe still ask there).
      */
     fun checkVisual(action: PhoneAction.TapXY, visual: VisualTarget, owner: PhoneTasks.Owner): Verdict {
         val t = visual.target
         val p = policies()
         val ordinary = checkWrite(WriteKind.TAP_XY, t, t.packageName, t.appLabel,
             coordinate = action, point = action.x to action.y, screen = visual.scope.screen, visual = visual)
+        // Surface Refuse / Confirm from checkWrite first (every-write, long/swipe, hard rules).
+        // Do not let waived() below swallow a Confirm that checkWrite already required.
         if (ordinary is Verdict.Refuse) return ordinary
-        if (ordinary is Verdict.Confirm && ordinary.reason == "tap_xy") return ordinary
+        if (ordinary is Verdict.Confirm) return ordinary
         if (tasks.hasVisualGrant(owner, visual.scope)) return Verdict.Allow
-        // Align with Settings copy: 始终免确认 = no asks for recognized screenshot taps.
+        // 始终免确认 / 本任务免确认: no first-visual card (plain taps already cleared in checkWrite).
         if (waived(p)) return Verdict.Allow
         val app = labelOf(visual.scope.packageName, t.appLabel)
         val sentence = if (visual.scope.screen == PhoneScreen.MAIN)
